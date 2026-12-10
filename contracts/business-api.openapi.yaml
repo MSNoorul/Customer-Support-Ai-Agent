@@ -1,0 +1,914 @@
+openapi: 3.1.0
+info:
+  title: business-api
+  version: 0.1.0
+  summary: Business APIs for the simulated food-delivery platform.
+  description: |
+    Source of truth for business facts and the only place business actions execute.
+    The AI orchestrator calls these endpoints as tools, forwarding the end user's JWT,
+    so every authorization decision is made here, as that user.
+
+    Conventions (see docs/api-contracts.md):
+    - Money is integer paise with an explicit `currency`.
+    - Timestamps are RFC 3339 in UTC.
+    - Errors are RFC 9457 problem+json with a stable `code`.
+    - Resources the caller does not own return 404, never 403.
+    - Every state-changing customer/agent endpoint requires `Idempotency-Key`.
+
+    Go server code is generated from this file with oapi-codegen; the Python tool
+    client models are generated with datamodel-code-generator.
+  license:
+    name: MIT
+    identifier: MIT
+servers:
+  - url: http://localhost:8090
+    description: Local docker compose
+security:
+  - bearerAuth: []
+tags:
+  - name: auth
+  - name: orders
+  - name: payments
+  - name: refunds
+  - name: restaurants
+  - name: support
+  - name: ops
+  - name: analytics
+  - name: webhooks
+  - name: health
+
+paths:
+  /healthz:
+    get:
+      tags: [health]
+      operationId: liveness
+      summary: Process is up
+      security: []
+      responses:
+        "200":
+          description: Alive
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+
+  /readyz:
+    get:
+      tags: [health]
+      operationId: readiness
+      summary: Dependencies reachable
+      security: []
+      responses:
+        "200":
+          description: Ready
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+        "503":
+          description: Not ready
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+
+  /.well-known/jwks.json:
+    get:
+      tags: [auth]
+      operationId: getJwks
+      summary: Public keys for verifying access tokens
+      security: []
+      responses:
+        "200":
+          description: JSON Web Key Set
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [keys]
+                properties:
+                  keys:
+                    type: array
+                    items: { type: object, additionalProperties: true }
+
+  /api/v1/auth/login:
+    post:
+      tags: [auth]
+      operationId: login
+      summary: Exchange email and password for an access token (development login)
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, format: password, minLength: 8 }
+      responses:
+        "200":
+          description: Authenticated
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TokenResponse" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /api/v1/me:
+    get:
+      tags: [auth]
+      operationId: getMe
+      summary: The authenticated principal
+      responses:
+        "200":
+          description: Current user
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Principal" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /api/v1/me/orders:
+    get:
+      tags: [orders]
+      operationId: listMyOrders
+      summary: The caller's orders, newest first (tool `get_customer_orders`)
+      parameters:
+        - name: active
+          in: query
+          description: Only orders not yet DELIVERED, CANCELLED or FAILED
+          schema: { type: boolean, default: false }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: Orders
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/OrderSummary" }
+                  nextCursor: { type: [string, "null"] }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /api/v1/orders/{orderRef}:
+    get:
+      tags: [orders]
+      operationId: getOrder
+      summary: Order status and timeline (tool `get_order_status`)
+      parameters:
+        - $ref: "#/components/parameters/OrderRef"
+      responses:
+        "200":
+          description: Order
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/orders/{orderRef}/delivery:
+    get:
+      tags: [orders]
+      operationId: getOrderDelivery
+      summary: Rider assignment and ETA (tool `get_delivery_status`)
+      parameters:
+        - $ref: "#/components/parameters/OrderRef"
+      responses:
+        "200":
+          description: Delivery
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Delivery" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/orders/{orderRef}/payment:
+    get:
+      tags: [payments]
+      operationId: getOrderPayment
+      summary: Payment state for the order (tool `get_payment_status`)
+      parameters:
+        - $ref: "#/components/parameters/OrderRef"
+      responses:
+        "200":
+          description: Payment
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Payment" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/orders/{orderRef}/refunds:
+    get:
+      tags: [refunds]
+      operationId: listOrderRefunds
+      summary: Refunds for the order (tool `get_refund_status`)
+      parameters:
+        - $ref: "#/components/parameters/OrderRef"
+      responses:
+        "200":
+          description: Refunds, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Refund" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/orders/{orderRef}/refund-requests:
+    post:
+      tags: [refunds]
+      operationId: createRefundRequest
+      summary: Request a refund (tool `request_refund`, tier POLICY)
+      description: |
+        The backend decides eligibility and whether approval is needed. At most one
+        active refund exists per order; a second request with a different key returns
+        409 REFUND_ALREADY_EXISTS with the existing refund in `existing`.
+      parameters:
+        - $ref: "#/components/parameters/OrderRef"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/AgentRunId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reasonCode]
+              properties:
+                reasonCode: { $ref: "#/components/schemas/RefundReason" }
+                amount:
+                  description: Omit for the full eligible amount
+                  $ref: "#/components/schemas/Money"
+                note: { type: string, maxLength: 500 }
+      responses:
+        "201":
+          description: Refund created (status REQUESTED, APPROVED or PENDING_APPROVAL)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Refund" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
+  /api/v1/orders/{orderRef}/cancellation-eligibility:
+    get:
+      tags: [orders]
+      operationId: getCancellationEligibility
+      summary: Whether and how the order can be cancelled (tool `check_cancellation_eligibility`)
+      parameters:
+        - $ref: "#/components/parameters/OrderRef"
+      responses:
+        "200":
+          description: Eligibility decision
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CancellationEligibility" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/orders/{orderRef}/cancellation:
+    post:
+      tags: [orders]
+      operationId: cancelOrder
+      summary: Cancel an eligible order (tool `cancel_order`, tier VALIDATED)
+      description: Re-checks eligibility inside the transaction; returns 422 NOT_CANCELLABLE if the order moved on.
+      parameters:
+        - $ref: "#/components/parameters/OrderRef"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/AgentRunId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, maxLength: 300 }
+      responses:
+        "200":
+          description: Cancelled; includes any refund that was started
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [order]
+                properties:
+                  order: { $ref: "#/components/schemas/Order" }
+                  refund:
+                    oneOf:
+                      - $ref: "#/components/schemas/Refund"
+                      - type: "null"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
+  /api/v1/orders/{orderRef}/complaints:
+    post:
+      tags: [support]
+      operationId: createComplaint
+      summary: Report a food problem; opens a linked ticket (tool `create_complaint`)
+      parameters:
+        - $ref: "#/components/parameters/OrderRef"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/AgentRunId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [complaintType, details]
+              properties:
+                complaintType:
+                  type: string
+                  enum: [COLD_FOOD, MISSING_ITEM, WRONG_ITEM, QUALITY, HYGIENE, PACKAGING, OTHER]
+                details: { type: string, maxLength: 1000 }
+                items:
+                  type: array
+                  items:
+                    type: object
+                    required: [orderItemId, quantity]
+                    properties:
+                      orderItemId: { type: string, format: uuid }
+                      quantity: { type: integer, minimum: 1 }
+      responses:
+        "201":
+          description: Complaint and ticket created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [complaintId, ticket]
+                properties:
+                  complaintId: { type: string, format: uuid }
+                  ticket: { $ref: "#/components/schemas/Ticket" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
+  /api/v1/restaurants:
+    get:
+      tags: [restaurants]
+      operationId: searchRestaurants
+      summary: Search restaurants (tool `search_restaurants`)
+      parameters:
+        - name: q
+          in: query
+          description: Restaurant name or dish
+          schema: { type: string, maxLength: 100 }
+        - name: cuisine
+          in: query
+          schema: { type: string, maxLength: 50 }
+        - name: city
+          in: query
+          schema: { type: string, maxLength: 50 }
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Matches
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Restaurant" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+
+  /api/v1/restaurants/{restaurantId}:
+    get:
+      tags: [restaurants]
+      operationId: getRestaurant
+      summary: Restaurant status and prep time (tool `get_restaurant_details`)
+      parameters:
+        - name: restaurantId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Restaurant
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Restaurant" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/v1/support/tickets:
+    post:
+      tags: [support]
+      operationId: createTicket
+      summary: Open a support ticket (tool `create_support_ticket`, tier AUTO)
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/AgentRunId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [category, subject, summary]
+              properties:
+                orderRef: { type: string, maxLength: 40 }
+                category:
+                  type: string
+                  enum: [DELIVERY_DELAY, PAYMENT, REFUND, FOOD_QUALITY, MISSING_ITEM, WRONG_ITEM,
+                         CANCELLATION, ACCOUNT, HUMAN_HANDOFF, OTHER]
+                priority: { type: string, enum: [P1, P2, P3, P4], default: P3 }
+                subject: { type: string, maxLength: 140 }
+                summary: { type: string, maxLength: 4000 }
+                conversationRef: { type: string, format: uuid }
+      responses:
+        "201":
+          description: Ticket created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Ticket" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
+  /api/v1/ops/refund-requests:
+    get:
+      tags: [ops]
+      operationId: listRefundRequests
+      summary: Refund queue for staff (SUPPORT_AGENT, OPS_ADMIN)
+      parameters:
+        - name: status
+          in: query
+          schema: { $ref: "#/components/schemas/RefundStatus" }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: Refunds
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/Refund" }
+                  nextCursor: { type: [string, "null"] }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/v1/ops/refund-requests/{refundId}/decision:
+    post:
+      tags: [ops]
+      operationId: decideRefund
+      summary: Approve or reject a refund in PENDING_APPROVAL (OPS_ADMIN)
+      parameters:
+        - name: refundId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [APPROVE, REJECT] }
+                note: { type: string, maxLength: 500 }
+      responses:
+        "200":
+          description: Decision recorded
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Refund" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /api/v1/analytics/queries:
+    get:
+      tags: [analytics]
+      operationId: listAnalyticsQueries
+      summary: Catalogue of approved analytics queries (staff only)
+      responses:
+        "200":
+          description: Query catalogue
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/AnalyticsQueryDefinition" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /api/v1/analytics/queries/{queryId}/run:
+    post:
+      tags: [analytics]
+      operationId: runAnalyticsQuery
+      summary: Run one catalogue query with typed parameters (tool `run_analytics_query`, tier STAFF)
+      description: Executes under the analytics_ro role against analytics.* views, 5 s timeout, max 500 rows.
+      parameters:
+        - name: queryId
+          in: path
+          required: true
+          schema: { type: string, pattern: "^[a-z0-9_]{3,64}$" }
+        - $ref: "#/components/parameters/AgentRunId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [params]
+              properties:
+                params: { type: object, additionalProperties: true }
+      responses:
+        "200":
+          description: Result rows
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AnalyticsResult" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
+  /api/v1/webhooks/payments:
+    post:
+      tags: [webhooks]
+      operationId: receivePaymentWebhook
+      summary: Payment provider callback (used by the simulator)
+      description: |
+        Authenticated by HMAC-SHA256 over the raw body in `X-Signature`.
+        Deduplicated on (provider, eventId): a repeat returns 200 with `duplicate: true`
+        and changes nothing.
+      security: []
+      parameters:
+        - name: X-Signature
+          in: header
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [provider, eventId, eventType, providerPaymentId]
+              properties:
+                provider: { type: string }
+                eventId: { type: string }
+                eventType:
+                  type: string
+                  enum: [PAYMENT_SUCCEEDED, PAYMENT_FAILED, PAYMENT_PENDING, REFUND_SUCCEEDED, REFUND_FAILED]
+                providerPaymentId: { type: string }
+                providerRefundId: { type: string }
+                failureReason: { type: string }
+      responses:
+        "200":
+          description: Accepted (new or duplicate)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [duplicate]
+                properties:
+                  duplicate: { type: boolean }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        RS256 access token issued by /api/v1/auth/login, 15 minute lifetime.
+        Claims: sub (customer or staff UUID), roles, tenant_id (merchant staff only), aud=ai-support.
+
+  parameters:
+    OrderRef:
+      name: orderRef
+      in: path
+      required: true
+      description: Order number (ORD-100234) or order UUID
+      schema: { type: string, pattern: "^(ORD-[0-9]{6,10}|[0-9a-fA-F-]{36})$" }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Unique per intended action, 8-128 chars. Replays return the original response for 24 h.
+      schema: { type: string, minLength: 8, maxLength: 128 }
+    AgentRunId:
+      name: X-Agent-Run-Id
+      in: header
+      required: false
+      description: Set by the orchestrator; recorded in the audit log.
+      schema: { type: string, format: uuid }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    Cursor:
+      name: cursor
+      in: query
+      description: Opaque cursor from the previous page
+      schema: { type: string }
+
+  responses:
+    Unauthorized:
+      description: Missing, invalid or expired token
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Forbidden:
+      description: Authenticated but the role may not use this endpoint
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    NotFound:
+      description: Does not exist, or is not visible to the caller
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Conflict:
+      description: State conflict, e.g. REFUND_ALREADY_EXISTS or a concurrent update
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    Unprocessable:
+      description: Valid request that business rules reject, e.g. NOT_CANCELLABLE
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    TooManyRequests:
+      description: Rate limited; see Retry-After
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+
+  schemas:
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [ok, ready, unavailable] }
+        checks:
+          type: object
+          additionalProperties: { type: string }
+
+    Problem:
+      type: object
+      description: RFC 9457 problem details
+      required: [type, title, status, code]
+      properties:
+        type: { type: string, format: uri-reference }
+        title: { type: string }
+        status: { type: integer }
+        code:
+          type: string
+          description: Stable machine-readable code the agent branches on
+          examples: [ORDER_NOT_FOUND, REFUND_ALREADY_EXISTS, NOT_CANCELLABLE, IDEMPOTENCY_KEY_REUSED]
+        detail: { type: string }
+        requestId: { type: string }
+        existing:
+          description: The conflicting resource, when relevant (e.g. the active refund)
+          type: object
+          additionalProperties: true
+
+    Money:
+      type: object
+      required: [amountPaise, currency]
+      properties:
+        amountPaise: { type: integer, format: int64, minimum: 0 }
+        currency: { type: string, enum: [INR] }
+
+    TokenResponse:
+      type: object
+      required: [accessToken, tokenType, expiresIn]
+      properties:
+        accessToken: { type: string }
+        tokenType: { type: string, enum: [Bearer] }
+        expiresIn: { type: integer, description: Seconds }
+
+    Principal:
+      type: object
+      required: [id, type, roles]
+      properties:
+        id: { type: string, format: uuid }
+        type: { type: string, enum: [CUSTOMER, STAFF] }
+        roles:
+          type: array
+          items: { type: string, enum: [CUSTOMER, SUPPORT_AGENT, OPS_ADMIN, MERCHANT_STAFF] }
+        tenantId: { type: [string, "null"], format: uuid }
+        displayName: { type: string }
+
+    OrderStatus:
+      type: string
+      enum: [PLACED, ACCEPTED, PREPARING, READY_FOR_PICKUP, PICKED_UP, DELIVERED, CANCELLED, FAILED]
+
+    OrderSummary:
+      type: object
+      required: [orderNumber, status, restaurantName, total, placedAt]
+      properties:
+        orderNumber: { type: string, examples: [ORD-100234] }
+        status: { $ref: "#/components/schemas/OrderStatus" }
+        restaurantName: { type: string }
+        total: { $ref: "#/components/schemas/Money" }
+        placedAt: { type: string, format: date-time }
+        promisedDeliveryAt: { type: string, format: date-time }
+
+    Order:
+      type: object
+      required: [id, orderNumber, status, restaurant, items, total, placedAt, promisedDeliveryAt, timeline]
+      properties:
+        id: { type: string, format: uuid }
+        orderNumber: { type: string }
+        status: { $ref: "#/components/schemas/OrderStatus" }
+        restaurant:
+          type: object
+          required: [id, name]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+        items:
+          type: array
+          items:
+            type: object
+            required: [id, name, quantity, unitPrice]
+            properties:
+              id: { type: string, format: uuid }
+              name: { type: string }
+              quantity: { type: integer }
+              unitPrice: { $ref: "#/components/schemas/Money" }
+        total: { $ref: "#/components/schemas/Money" }
+        placedAt: { type: string, format: date-time }
+        promisedDeliveryAt: { type: string, format: date-time }
+        minutesLate:
+          type: integer
+          description: Minutes past promisedDeliveryAt (0 if on time). Computed server-side so the agent never does date math.
+        cancelReason: { type: [string, "null"] }
+        timeline:
+          type: array
+          items:
+            type: object
+            required: [status, at]
+            properties:
+              status: { $ref: "#/components/schemas/OrderStatus" }
+              at: { type: string, format: date-time }
+
+    Delivery:
+      type: object
+      required: [orderNumber, status]
+      properties:
+        orderNumber: { type: string }
+        status: { type: string, enum: [UNASSIGNED, ASSIGNED, PICKED_UP, DELIVERED, FAILED] }
+        rider:
+          description: First name only; no phone numbers are exposed to the agent.
+          type: [object, "null"]
+          properties:
+            firstName: { type: string }
+            status: { type: string, enum: [OFFLINE, AVAILABLE, ON_DELIVERY] }
+        assignedAt: { type: [string, "null"], format: date-time }
+        eta:
+          type: [string, "null"]
+          format: date-time
+          description: Null when no reliable ETA exists; the agent must not invent one.
+        minutesUnassigned: { type: [integer, "null"] }
+
+    Payment:
+      type: object
+      required: [orderNumber, status, amount, method, updatedAt]
+      properties:
+        orderNumber: { type: string }
+        status: { type: string, enum: [INITIATED, PENDING, SUCCEEDED, FAILED, PARTIALLY_REFUNDED, REFUNDED] }
+        amount: { $ref: "#/components/schemas/Money" }
+        method: { type: string, enum: [UPI, CARD, NETBANKING, WALLET, COD] }
+        failureReason: { type: [string, "null"] }
+        updatedAt: { type: string, format: date-time }
+
+    RefundReason:
+      type: string
+      enum: [ORDER_CANCELLED, ORDER_FAILED, MISSING_ITEM, WRONG_ITEM, QUALITY_ISSUE, LATE_DELIVERY,
+             PAYMENT_DEBITED_ORDER_FAILED, OTHER]
+
+    RefundStatus:
+      type: string
+      enum: [REQUESTED, PENDING_APPROVAL, APPROVED, PROCESSING, COMPLETED, FAILED, REJECTED]
+
+    Refund:
+      type: object
+      required: [id, refundNumber, orderNumber, amount, reasonCode, status, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        refundNumber: { type: string, examples: [RF-7Q2K9X] }
+        orderNumber: { type: string }
+        amount: { $ref: "#/components/schemas/Money" }
+        reasonCode: { $ref: "#/components/schemas/RefundReason" }
+        status: { $ref: "#/components/schemas/RefundStatus" }
+        expectedCompletionBy:
+          type: [string, "null"]
+          format: date
+          description: Policy-based estimate; null when unknown.
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    CancellationEligibility:
+      type: object
+      required: [orderNumber, eligible, mode, reasonCode]
+      properties:
+        orderNumber: { type: string }
+        eligible: { type: boolean }
+        mode:
+          type: string
+          enum: [FREE, REQUIRES_APPROVAL, NOT_ALLOWED]
+        reasonCode:
+          type: string
+          enum: [NOT_YET_ACCEPTED, RESTAURANT_PREPARING, ALREADY_PICKED_UP, ALREADY_FINAL]
+        refundableAmount: { $ref: "#/components/schemas/Money" }
+
+    Restaurant:
+      type: object
+      required: [id, name, cuisine, status, avgPrepMinutes, city, zone]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        cuisine: { type: string }
+        status: { type: string, enum: [OPEN, BUSY, OFFLINE] }
+        avgPrepMinutes: { type: integer }
+        rating: { type: [number, "null"] }
+        city: { type: string }
+        zone: { type: string }
+        matchingItems:
+          description: Present when searching by dish
+          type: array
+          items:
+            type: object
+            required: [name, price]
+            properties:
+              name: { type: string }
+              price: { $ref: "#/components/schemas/Money" }
+
+    Ticket:
+      type: object
+      required: [id, ticketNumber, category, priority, queue, status, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        ticketNumber: { type: string, examples: [TKT-5012] }
+        orderNumber: { type: [string, "null"] }
+        category: { type: string }
+        priority: { type: string, enum: [P1, P2, P3, P4] }
+        queue: { type: string, enum: [GENERAL, PAYMENTS, DELIVERY, ESCALATIONS] }
+        status: { type: string, enum: [OPEN, IN_PROGRESS, WAITING_CUSTOMER, RESOLVED, CLOSED] }
+        createdAt: { type: string, format: date-time }
+
+    AnalyticsQueryDefinition:
+      type: object
+      required: [id, description, params]
+      properties:
+        id: { type: string, examples: [lowest_price_for_dish] }
+        description: { type: string }
+        params:
+          type: object
+          description: JSON Schema of the accepted parameters
+          additionalProperties: true
+
+    AnalyticsResult:
+      type: object
+      required: [queryId, columns, rows, rowCount, truncated]
+      properties:
+        queryId: { type: string }
+        columns:
+          type: array
+          items: { type: string }
+        rows:
+          type: array
+          items:
+            type: array
+            items: {}
+        rowCount: { type: integer }
+        truncated: { type: boolean }

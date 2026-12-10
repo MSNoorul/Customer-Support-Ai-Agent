@@ -1,0 +1,125 @@
+# Local development stack. Sized for a laptop with ~8 GB given to Docker.
+#   docker compose up -d --build --wait
+# Host ports avoid the defaults (5432, 6379, 8080) so this can run next to other stacks.
+# Kafka is added in Week 6 behind a profile (see docs/adr/0005).
+
+name: ai-support
+
+x-db-passwords: &db-passwords
+  BUSINESS_DB_PASSWORD: ${BUSINESS_DB_PASSWORD:-business_dev}
+  AI_DB_PASSWORD: ${AI_DB_PASSWORD:-ai_dev}
+  ANALYTICS_DB_PASSWORD: ${ANALYTICS_DB_PASSWORD:-analytics_dev}
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres_dev}
+      <<: *db-passwords
+    ports:
+      - "${POSTGRES_HOST_PORT:-55432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infrastructure/database/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # TCP check: during first-run init Postgres listens only on the unix socket,
+      # so this stays unhealthy until init scripts have finished.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d aisupport"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  redis:
+    image: redis:7-alpine
+    # noeviction: rate-limit buckets and run locks must never be silently dropped.
+    command: ["redis-server", "--maxmemory", "64mb", "--maxmemory-policy", "noeviction", "--save", ""]
+    ports:
+      - "${REDIS_HOST_PORT:-56379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          memory: 96M
+
+  migrate-business:
+    image: migrate/migrate:v4.20.1
+    volumes:
+      - ./backend/business-api/migrations:/migrations:ro
+    command:
+      - -path=/migrations
+      - -database=postgres://business_app:${BUSINESS_DB_PASSWORD:-business_dev}@postgres:5432/fooddelivery?sslmode=disable
+      - up
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  migrate-ai:
+    image: migrate/migrate:v4.20.1
+    volumes:
+      - ./ai-orchestrator/migrations:/migrations:ro
+    command:
+      - -path=/migrations
+      - -database=postgres://ai_app:${AI_DB_PASSWORD:-ai_dev}@postgres:5432/aisupport?sslmode=disable
+      - up
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  business-api:
+    build: ./backend/business-api
+    environment:
+      PORT: "8080"
+      DATABASE_URL: postgres://business_app:${BUSINESS_DB_PASSWORD:-business_dev}@postgres:5432/fooddelivery?sslmode=disable
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    ports:
+      - "${BUSINESS_API_HOST_PORT:-8090}:8080"
+    depends_on:
+      migrate-business:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "/business-api", "healthcheck"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
+  ai-orchestrator:
+    build: ./ai-orchestrator
+    environment:
+      DATABASE_URL: postgresql://ai_app:${AI_DB_PASSWORD:-ai_dev}@postgres:5432/aisupport
+      BUSINESS_API_URL: http://business-api:8080
+      REDIS_URL: redis://redis:6379/0
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    ports:
+      - "${AI_ORCHESTRATOR_HOST_PORT:-8000}:8000"
+    depends_on:
+      migrate-ai:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+volumes:
+  pgdata:

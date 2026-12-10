@@ -1,0 +1,32 @@
+# Secrets
+.env
+*.pem
+*.key
+
+# Go
+backend/**/bin/
+*.test
+*.out
+coverage.*
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Node (frontend, Week 7)
+node_modules/
+dist/
+
+# Editors / OS
+.idea/
+.DS_Store
+Thumbs.db
+
+# Design drafts from /system-design (kept local; promote decisions to docs/adr/)
+docs/design/
