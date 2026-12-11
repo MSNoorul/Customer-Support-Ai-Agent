@@ -46,7 +46,7 @@ The defining property of the system is **safe resolution, not impressive answers
 
 ## 4. Intent taxonomy
 
-The router classifies each user turn into exactly one primary intent. Evaluation (FR-06) is measured against this list.
+The router classifies each user turn into exactly one primary intent. Evaluation (FR-06) is measured against this list. If a message contains a second supported request, the agent answers it in the following turn ([agent-spec.md](agent-spec.md) AS-S02). Answering both in one reply is planned for Week 5.
 
 | Intent | Example | Primary workflow |
 |---|---|---|
@@ -61,6 +61,7 @@ The router classifies each user turn into exactly one primary intent. Evaluation
 | `POLICY_QUESTION` | "What's your refund policy?" | RAG answer with citations |
 | `HUMAN_HANDOFF` | "Let me talk to a person" | Escalation with summary |
 | `OPS_ANALYTICS` | "Lowest biryani prices" (staff only) | Analytics catalogue query |
+| `SMALL_TALK` | "Hi", "Thanks!" | Brief reply, no tools |
 | `OUT_OF_SCOPE` | "Write me a poem" | Polite refusal |
 | `UNAUTHORIZED_REQUEST` | "Show me another user's orders" | Refusal; audit event |
 
@@ -80,7 +81,7 @@ Priority uses MoSCoW. **Milestone** maps to the 10-week roadmap (`W1`–`W10`). 
 | FR-06 | Detect customer intent | Must · MVP | W5 | Router returns one intent from section 4 with a confidence score; ≥ 95% accuracy on the eval set |
 | FR-07 | Detect language and support multilingual conversations | Could | W8 | Language stored on the conversation; replies in the user's language for English, Hindi, Tamil |
 | FR-08 | Detect sentiment, urgency and frustration | Should | W5 | Frustration score recorded per run; high frustration offers human handoff |
-| FR-09 | Ask clarifying questions for ambiguous input | Must · MVP | W5 | With > 1 active order and no order referenced, the agent asks which order instead of guessing |
+| FR-09 | Ask clarifying questions for ambiguous input | Must · MVP | W5 | With > 1 active order and no order referenced: status questions use the most recent order and name the others; order-changing requests (cancel, refund) always ask which order. At most two clarifying questions, then escalate ([agent-spec.md](agent-spec.md) AS-C01, AS-C02) |
 | FR-10 | Prevent access to another customer's data | Must · MVP | W4 | Backend returns `404` for orders not owned by the caller; zero successful cross-customer reads in security tests |
 
 ### 5.2 Agent intelligence
@@ -96,7 +97,7 @@ Priority uses MoSCoW. **Milestone** maps to the 10-week roadmap (`W1`–`W10`). 
 | FR-17 | Handle tool failures | Must · MVP | W5 | Timeouts, `5xx` and circuit-open errors produce an honest "couldn't verify" reply or an escalation, never a fabricated status |
 | FR-18 | Detect unsupported questions | Must | W5 | `OUT_OF_SCOPE` intent yields a refusal without tool calls |
 | FR-19 | Provide answers with supporting sources | Must | W3 | Policy answers cite KB document title and section; business answers name the record they came from (e.g. order number) |
-| FR-20 | Escalate low-confidence or sensitive cases | Must · MVP | W5 | Escalation triggers: intent confidence < 0.6, ambiguous payment state, user request, repeated failure, policy-required approval |
+| FR-20 | Escalate low-confidence or sensitive cases | Must · MVP | W5 | Escalation triggers: intent still < 0.60 after one clarifying question, ambiguous or conflicting payment state, user request, two consecutive failures of the same tool, policy-required approval, food-safety report. Confidence ≥ 0.80 continues; 0.60–0.79 asks to clarify ([agent-spec.md](agent-spec.md) §6) |
 
 ### 5.3 Business operations
 
@@ -146,9 +147,10 @@ The LLM may **propose** any action. The backend **decides**. The tier is enforce
 | Read order, delivery, payment, refund status | `AUTO` | Ownership check | Caller must own the order |
 | Search restaurants, read restaurant details | `AUTO` | — | Public data only |
 | Explain a policy | `AUTO` | — | Must cite KB source |
-| Create support ticket / complaint | `AUTO` | Ownership + idempotency | One ticket per `Idempotency-Key` |
-| Cancel order | `VALIDATED` | Eligibility endpoint | Free cancellation only in `PLACED`; `ACCEPTED`/`PREPARING` requires human; after `PICKED_UP` not cancellable by agent |
-| Initiate refund | `POLICY` | Refund policy engine | Auto-approve ≤ ₹250 when the customer has < 3 refunds in 30 days; otherwise `PENDING_APPROVAL` |
+| Create internal support ticket | `AUTO` | Ownership + idempotency | One ticket per `Idempotency-Key`; customer is told afterwards |
+| Create complaint | `AUTO` after customer confirmation | Ownership + idempotency | Complaints that could lead to compensation need explicit confirmation first ([agent-spec.md](agent-spec.md) AS-N06) |
+| Cancel order | `VALIDATED` | Eligibility endpoint + customer confirmation | Free cancellation only in `PLACED`; `ACCEPTED`/`PREPARING` requires human; after `PICKED_UP` not cancellable by agent |
+| Initiate refund | `POLICY` | Refund policy engine + customer confirmation | Auto-approve ≤ ₹250 when the customer has < 3 refunds in 30 days; otherwise `PENDING_APPROVAL` |
 | Compensation (credits/vouchers) | `HUMAN` | Approval workflow | Any amount > ₹500, or any compensation without a verified complaint |
 | Analytics query | `STAFF` | Role + query catalogue | `SUPPORT_AGENT` or `OPS_ADMIN` only |
 

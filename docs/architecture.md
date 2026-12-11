@@ -180,19 +180,22 @@ sequenceDiagram
 
 ### 5.2 First workflow: delayed-order investigation
 
-This is the first milestone graph. Facts are gathered by tools, the diagnosis is **deterministic code**, and the LLM only classifies and phrases.
+This is the first milestone graph. Facts are gathered by tools, the diagnosis is **deterministic code**, and the LLM only classifies and phrases. Behaviour rules (`AS-…` IDs) come from [agent-spec.md](agent-spec.md).
+
+Order resolution depends on the intent (AS-C01). Status questions with several active orders use the most recent order and name the others. Order-changing intents (cancel, refund) always ask which order. Low confidence follows the bands in agent-spec §6: 0.60–0.79 asks up to two clarifying questions; below 0.60 asks one, then escalates.
 
 ```mermaid
 flowchart TD
     start([user message]) --> ctx[load_context<br/>history, last referenced order]
     ctx --> guard_in[input_guard<br/>injection heuristics, length, PII masking]
     guard_in --> classify[classify_intent<br/>structured output]
+    classify -->|confidence < 0.80| low_conf[ask clarifying question<br/>escalate after limit] --> persist
+    classify -->|SMALL_TALK| small[brief reply, no tools] --> persist
     classify -->|OUT_OF_SCOPE / UNAUTHORIZED| refuse[refuse] --> persist
     classify -->|HUMAN_HANDOFF| escalate
     classify -->|ORDER_DELAY / ORDER_STATUS| resolve[resolve_order]
     resolve -->|0 orders| no_order[reply: no active order found] --> persist
-    resolve -->|several, none referenced| clarify[ask which order] --> persist
-    resolve -->|exactly one| facts[fetch_facts<br/>order + delivery + restaurant in parallel]
+    resolve -->|one, or several: pick most recent<br/>and name the others| facts[fetch_facts<br/>order + delivery + restaurant in parallel]
     facts -->|tool failed after retries| degrade[reply: could not verify<br/>offer handoff] --> persist
     facts --> diagnose[diagnose_delay<br/>rules over facts]
     diagnose --> policy[retrieve_policy<br/>RAG: delay + compensation policy]
