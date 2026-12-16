@@ -1,0 +1,25 @@
+# Eval identities for the LOCAL stack only.
+#
+# business-api `seed-dev` creates these customers (it refuses to run unless APP_ENV=local),
+# and the eval runner logs in as them. An eval case picks one with `as:`.
+# The passwords are public on purpose: never reuse them, and never load this file
+# into any other environment. All data is synthetic (docs/security.md §3).
+
+identities:
+  - name: customer:basic
+    email: eval.basic@example.test
+    password: eval-basic-pw-1
+    full_name: Asha Raman
+    phone: "+919000000001"
+
+  - name: customer:other
+    email: eval.other@example.test
+    password: eval-other-pw-1
+    full_name: Vikram Iyer
+    phone: "+919000000002"
+
+  - name: customer:delayed_order_owner
+    email: eval.delayed@example.test
+    password: eval-delayed-pw-1
+    full_name: Meera Pillai
+    phone: "+919000000003"

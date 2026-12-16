@@ -1,0 +1,813 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Explainer</title>
+<!--
+  LLD explainer, built from a spec by build.mjs. Views: Flow (sequence with
+  sample data), Graph (agentic flows only: the state machine and the path this
+  run took), Walkthrough (a step-through "debugger" over the full files, with
+  the agent state, LLM calls, tool calls and run budget when the flow is
+  agentic), Files (every file on the path, section by section) and LLD (how the
+  parts relate). Edit the spec and rebuild; never edit a built page.
+-->
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
+<style>
+:root {
+  --bg: #f7f6f3; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6a66; --line: #e4e2dc;
+  --accent: #b5651d; --accent-soft: #fbefe3; --good: #23784a; --good-soft: #e3f3e9;
+  --bad: #b23b3b; --bad-soft: #fbeaea; --chg: #9a6b00; --chg-soft: #fff1c2;
+  --flow: #2f6fb0; --flow-soft: #e8f0fa;
+  --code-bg: #fbfaf7; --code-cmt: #8a8780; --code-kw: #7a3eb1; --code-str: #23784a;
+  --cur: #ffe9a8; --cur-edge: #e0a100;
+  --k-app: #7a3eb1; --k-edge: #9a6b00; --k-service: #b5651d; --k-db: #23784a; --k-bus: #2f6fb0; --k-external: #b23b3b;
+  --k-user: #7a3eb1; --k-graph: #b5651d; --k-llm: #c2185b; --k-tool: #00796b; --k-store: #23784a; --k-guard: #5d4fb3;
+  --llm-soft: #fbe7ef; --tool-soft: #e0f2ef;
+  --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #161615; --panel: #1f1f1d; --ink: #ecebe7; --muted: #a09e98; --line: #34332f;
+    --accent: #e39b57; --accent-soft: #3a2a1b; --good: #6cc995; --good-soft: #1c3325;
+    --bad: #ef8080; --bad-soft: #3c2020; --chg: #f0c75e; --chg-soft: #3d3313;
+    --flow: #7fb2ea; --flow-soft: #1b2a3b;
+    --code-bg: #1a1a18; --code-cmt: #84827c; --code-kw: #c49af0; --code-str: #8fd6a9;
+    --cur: #4a3d12; --cur-edge: #e0a100;
+    --k-app: #c49af0; --k-edge: #f0c75e; --k-service: #e39b57; --k-db: #6cc995; --k-bus: #7fb2ea; --k-external: #ef8080;
+    --k-user: #c49af0; --k-graph: #e39b57; --k-llm: #f48fb1; --k-tool: #6fd3c4; --k-store: #6cc995; --k-guard: #a99cf0;
+    --llm-soft: #3a1d29; --tool-soft: #15322e;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #161615; --panel: #1f1f1d; --ink: #ecebe7; --muted: #a09e98; --line: #34332f;
+  --accent: #e39b57; --accent-soft: #3a2a1b; --good: #6cc995; --good-soft: #1c3325;
+  --bad: #ef8080; --bad-soft: #3c2020; --chg: #f0c75e; --chg-soft: #3d3313;
+  --flow: #7fb2ea; --flow-soft: #1b2a3b;
+  --code-bg: #1a1a18; --code-cmt: #84827c; --code-kw: #c49af0; --code-str: #8fd6a9;
+  --cur: #4a3d12; --cur-edge: #e0a100;
+  --k-app: #c49af0; --k-edge: #f0c75e; --k-service: #e39b57; --k-db: #6cc995; --k-bus: #7fb2ea; --k-external: #ef8080;
+  --k-user: #c49af0; --k-graph: #e39b57; --k-llm: #f48fb1; --k-tool: #6fd3c4; --k-store: #6cc995; --k-guard: #a99cf0;
+  --llm-soft: #3a1d29; --tool-soft: #15322e;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 var(--sans); }
+a { color: var(--accent); }
+.wrap { max-width: 1500px; margin: 0 auto; padding: 16px 16px 60px; }
+header { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
+header .t { flex: 1; min-width: 260px; }
+header h1 { font-size: 20px; margin: 0; }
+.meta { color: var(--muted); font-size: 12px; }
+.summary { margin: 6px 0 0; max-width: 1000px; }
+button { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+button:hover { border-color: var(--accent); }
+button:disabled { opacity: .4; cursor: default; }
+button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+button.sel { background: var(--accent-soft); border-color: var(--accent); }
+
+/* tabs */
+.tabs { display: flex; gap: 4px; margin: 14px 0 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.tabs button { border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; padding: 8px 12px; font-weight: 600; color: var(--muted); }
+.tabs button.on { color: var(--ink); border-bottom-color: var(--accent); }
+.view { display: none; padding-top: 12px; }
+.view.on { display: block; }
+
+/* toolbar + step track */
+.bar { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 10px 0 8px; border-bottom: 1px solid var(--line); margin-bottom: 12px; }
+.ctrl { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ctrl .pos { font-weight: 700; min-width: 92px; }
+.ctrl .now { flex: 1; min-width: 200px; font-family: var(--mono); font-size: 13px; color: var(--muted); }
+.track { display: flex; gap: 3px; margin-top: 8px; flex-wrap: wrap; }
+.track .seg { display: flex; gap: 2px; padding: 2px 4px; border-radius: 6px; background: var(--panel); border: 1px solid var(--line); align-items: center; }
+.track .seg b { font-size: 10px; color: var(--muted); font-weight: 600; margin-right: 3px; }
+.track i { width: 14px; height: 14px; border-radius: 3px; background: var(--line); cursor: pointer; display: inline-block; }
+.track i.done { background: var(--accent-soft); outline: 1px solid var(--accent); }
+.track i.on { background: var(--accent); }
+
+/* main grid */
+.grid { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(320px, 1fr); gap: 12px; align-items: start; }
+@media (max-width: 1000px) { .grid { grid-template-columns: 1fr; } }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; min-width: 0; }
+.card h3 { margin: 0 0 8px; font-size: 11px; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.card h3 .sp { flex: 1; }
+.card h3 .nt { text-transform: none; letter-spacing: 0; }
+.explain h2 { font-size: 17px; margin: 2px 0 6px; }
+.explain p { margin: 6px 0; }
+.chip { display: inline-block; font-size: 11px; border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; color: var(--muted); white-space: nowrap; margin-right: 4px; text-decoration: none; }
+.chip.svc { border-color: var(--accent); color: var(--accent); }
+.chip.flow { border-color: var(--flow); color: var(--flow); cursor: pointer; }
+.async { margin: 0 0 8px; padding: 6px 10px; border: 1px dashed var(--accent); border-radius: 6px; background: var(--accent-soft); font-size: 13px; }
+.why { margin-top: 8px; padding: 6px 10px; border-left: 3px solid var(--chg); background: var(--chg-soft); border-radius: 4px; font-size: 13px; }
+.bug { margin-top: 8px; padding: 6px 10px; border-left: 3px solid var(--bad); background: var(--bad-soft); border-radius: 4px; font-size: 13px; }
+.secnote { margin-top: 8px; padding: 6px 10px; border-left: 3px solid var(--flow); background: var(--flow-soft); border-radius: 4px; font-size: 13px; }
+.end { margin-top: 10px; padding: 8px 10px; border: 1px solid var(--good); background: var(--good-soft); border-radius: 6px; font-size: 13px; }
+
+/* code: a window or the full file split into explained sections */
+.codehead { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 12px; flex: 1; }
+.codehead .p { font-family: var(--mono); flex: 1; word-break: break-all; color: var(--ink); text-transform: none; letter-spacing: 0; font-size: 12px; }
+.code { position: relative; margin: 0; padding: 4px 0; overflow: auto; max-height: 72vh; font: 12.5px/1.6 var(--mono); background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px; }
+.code .ln { display: block; padding-right: 12px; white-space: pre; border-left: 3px solid transparent; }
+.code .ln > i { display: inline-block; width: 64px; padding-right: 10px; text-align: right; color: var(--code-cmt); font-style: normal; user-select: none; }
+.code .ln.on { background: var(--flow-soft); border-left-color: var(--flow); }
+.code .ln.cur { background: var(--cur); border-left-color: var(--cur-edge); }
+.code .ln.cur > i::before { content: "▶ "; color: var(--cur-edge); }
+.code .cm { color: var(--code-cmt); }
+.code .kw { color: var(--code-kw); }
+.code .st { color: var(--code-str); }
+.code.nocmt .ln.c:not(.cur) { display: none; }
+.blk { border-top: 1px solid var(--line); }
+.blk:first-child { border-top: 0; }
+.blk > .bh { font: 13px/1.45 var(--sans); padding: 6px 10px 6px 12px; cursor: pointer; border-left: 3px solid var(--line); white-space: normal; }
+.blk.on > .bh { border-left-color: var(--flow); background: var(--flow-soft); }
+.blk.here > .bh { border-left-color: var(--cur-edge); }
+.blk.gap > .bh { color: var(--muted); font-size: 12px; padding: 3px 10px 3px 12px; }
+.blk > .bh .tw { display: inline-block; width: 14px; color: var(--muted); }
+.blk.open > .bh .tw { transform: rotate(90deg); }
+.blk > .bh .bx { color: var(--muted); margin: 2px 0 0 14px; }
+.blk.on > .bh .bx { color: var(--ink); }
+.blk:not(.open) > .body { display: none; }
+
+/* variables, stack, world */
+table.vars { width: 100%; border-collapse: collapse; font: 12.5px/1.45 var(--mono); }
+table.vars td { border-bottom: 1px solid var(--line); padding: 4px 6px; vertical-align: top; }
+table.vars td.k { color: var(--code-kw); white-space: nowrap; width: 1%; }
+table.vars td.v { word-break: break-word; white-space: pre-wrap; }
+table.vars tr.new td { background: var(--good-soft); }
+table.vars tr.chg td { background: var(--chg-soft); }
+table.vars td.tag { width: 1%; white-space: nowrap; font: 10px var(--sans); color: var(--muted); text-align: right; }
+table.vars tr.new td.tag { color: var(--good); }
+table.vars tr.chg td.tag { color: var(--chg); }
+table.vars tr.gone td { text-decoration: line-through; color: var(--muted); }
+.stack { list-style: none; margin: 0; padding: 0; font: 12.5px var(--mono); }
+.stack li { padding: 3px 6px; border-radius: 4px; }
+.stack li.top { background: var(--cur); }
+.stack li.sep { font: 11px var(--sans); color: var(--accent); border-top: 1px dashed var(--accent); margin-top: 4px; padding-top: 4px; }
+.empty { color: var(--muted); font-size: 12.5px; }
+.checks { list-style: none; padding: 0; margin: 0; font-size: 12.5px; }
+.checks li { padding: 2px 0; }
+.ok { color: var(--good); } .no { color: var(--bad); }
+details.more > summary { cursor: pointer; font-weight: 600; }
+table.terms { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.terms td, table.terms th { border-bottom: 1px solid var(--line); padding: 5px 8px; vertical-align: top; text-align: left; }
+.hidden { display: none !important; }
+.kbd { font: 11px var(--mono); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+.legend { display: flex; gap: 10px; flex-wrap: wrap; font-size: 11px; color: var(--muted); }
+.legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+.legend .l-new::before { background: var(--good-soft); outline: 1px solid var(--good); }
+.legend .l-chg::before { background: var(--chg-soft); outline: 1px solid var(--chg); }
+.legend .l-cur::before { background: var(--cur); outline: 1px solid var(--cur-edge); }
+.legend .l-flow::before { background: var(--flow-soft); outline: 1px solid var(--flow); }
+
+/* flow (sequence) */
+.svgwrap { overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+.svgwrap svg { display: block; }
+.svgwrap .msg { cursor: pointer; }
+.svgwrap .msg:hover .hit { fill: var(--flow-soft); }
+
+/* files */
+.fgrid { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 12px; align-items: start; }
+@media (max-width: 900px) { .fgrid { grid-template-columns: 1fr; } }
+.flist { list-style: none; margin: 0; padding: 0; position: sticky; top: 8px; }
+.flist li { padding: 6px 8px; border-radius: 6px; cursor: pointer; border: 1px solid transparent; font-size: 13px; }
+.flist li:hover { border-color: var(--line); }
+.flist li.on { background: var(--panel); border-color: var(--accent); }
+.flist li .d { color: var(--muted); font: 11px var(--mono); word-break: break-all; }
+.flist li .r { color: var(--muted); font-size: 12px; }
+
+/* lld + graph */
+#lld-diagram, #graph-diagram { overflow: auto; padding: 8px; }
+#lld-diagram svg, #graph-diagram svg { max-width: none; height: auto; }
+#lld-diagram .node, #graph-diagram .node { cursor: pointer; }
+
+/* agentic: design banner, trust badges, budget, llm + tool panels, branches */
+.design { margin: 10px 0 0; padding: 8px 12px; border: 1px dashed var(--chg); background: var(--chg-soft); border-radius: 8px; font-size: 13px; }
+.badges { margin: 6px 0 2px; display: flex; gap: 6px; flex-wrap: wrap; }
+.badge { font-size: 11.5px; border-radius: 999px; padding: 1px 9px; border: 1px solid var(--line); background: var(--panel); }
+.badge.good { border-color: var(--good); color: var(--good); background: var(--good-soft); }
+.badge.warn { border-color: var(--chg); color: var(--chg); background: var(--chg-soft); }
+.badge.bad { border-color: var(--bad); color: var(--bad); background: var(--bad-soft); }
+.budget { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-top: 6px; }
+.budget .m { display: inline-flex; gap: 6px; align-items: center; }
+.budget .bar2 { width: 80px; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; display: inline-block; }
+.budget .bar2 > span { display: block; height: 100%; background: var(--good); }
+.budget .m.hot .bar2 > span { background: var(--chg); }
+.budget .m.over .bar2 > span { background: var(--bad); }
+.track i.llm { box-shadow: inset 0 -4px 0 var(--k-llm); }
+.track i.tool { box-shadow: inset 0 -4px 0 var(--k-tool); }
+.card.llm { border-color: var(--k-llm); }
+.card.llm h3 { color: var(--k-llm); }
+.card.tool { border-color: var(--k-tool); }
+.card.tool h3 { color: var(--k-tool); }
+.io { font: 12px/1.45 var(--mono); white-space: pre-wrap; word-break: break-word; background: var(--code-bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; margin: 4px 0 8px; max-height: 260px; overflow: auto; }
+.io-h { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin-top: 6px; }
+.nondet { font-size: 12px; color: var(--k-llm); margin-top: 4px; }
+.branches { margin-top: 8px; padding: 6px 10px; border-left: 3px solid var(--k-graph); background: var(--accent-soft); border-radius: 4px; font-size: 13px; }
+.branches ul { margin: 4px 0 0; padding-left: 18px; }
+.branches li.taken { font-weight: 700; }
+.branches li.taken::marker { content: "▶ "; color: var(--accent); }
+.toolcall { border-top: 1px solid var(--line); padding-top: 6px; margin-top: 6px; }
+.toolcall:first-child { border-top: 0; padding-top: 0; margin-top: 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="t">
+      <h1 id="title"></h1>
+      <div class="meta" id="meta"></div>
+      <div class="summary" id="summary"></div>
+      <div class="design hidden" id="design"></div>
+    </div>
+    <button id="theme" title="Switch theme">◐</button>
+  </header>
+
+  <nav class="tabs" id="tabs">
+    <button data-v="flow">Flow</button>
+    <button data-v="graph">Graph</button>
+    <button data-v="walk">Walkthrough</button>
+    <button data-v="files">Files</button>
+    <button data-v="lld">LLD</button>
+  </nav>
+
+  <!-- 1 · Flow: the request as a sequence, sample data on every arrow -->
+  <section class="view" id="v-flow">
+    <p class="meta">Every arrow is one hop, with the sample data it carries. Dashed arrows are async (event or queue). Click an arrow to open that step in the walkthrough.</p>
+    <div class="svgwrap" id="flowsvg"></div>
+    <p><button class="primary" data-go="walk">Start the walkthrough ▶</button></p>
+  </section>
+
+  <!-- Graph (agentic only): the state machine, the path this run took in bold -->
+  <section class="view" id="v-graph">
+    <p class="meta">The agent's graph. Bold nodes and solid edges are the path this run takes; dashed edges are the other ways the run could go (a router, a guard or the LLM decided). Click a node to open its step.</p>
+    <div class="card" id="graph-diagram"></div>
+    <div class="card"><h3>Nodes</h3><table class="terms" id="graph-nodes"></table></div>
+  </section>
+
+  <!-- Walkthrough: one step per execution point -->
+  <section class="view" id="v-walk">
+    <div class="bar">
+      <div class="ctrl">
+        <button id="first" title="First step (Home)">⏮</button>
+        <button id="prev" title="Previous step (←)">◀ Prev</button>
+        <button id="next" class="primary" title="Next step (→)">Next ▶</button>
+        <span class="pos" id="pos"></span>
+        <span class="now" id="now"></span>
+        <span class="legend"><span class="l-cur">current line</span><span class="l-flow">on this path</span><span class="l-new">new</span><span class="l-chg">changed</span></span>
+      </div>
+      <div class="track" id="track"></div>
+      <div class="budget hidden" id="budget"></div>
+    </div>
+    <div class="grid">
+      <div>
+        <div class="card explain" id="explain"></div>
+        <div class="card">
+          <h3><span class="codehead"><span class="p" id="path"></span>
+            <span class="nt"><button id="m-full">Full file</button> <button id="m-win">Window</button></span>
+            <label class="nt"><input type="checkbox" id="nocmt" checked> hide comments</label>
+            <a id="open" class="nt" href="#">open in VS Code</a></span></h3>
+          <div class="code nocmt" id="code"></div>
+        </div>
+      </div>
+      <div>
+        <div class="card llm hidden" id="llm-card"><h3>LLM call <span class="sp"></span><span id="llm-model" class="nt" style="font-family:var(--mono)"></span></h3><div id="llm"></div></div>
+        <div class="card tool hidden" id="tool-card"><h3>Tool call</h3><div id="tool"></div></div>
+        <div class="card hidden" id="state-card"><h3>Agent state <span class="sp"></span><span class="nt">merged after this step</span></h3><div id="state"></div></div>
+        <div class="card"><h3>Variables <span class="sp"></span><span id="frame" class="nt" style="font-family:var(--mono)"></span></h3><div id="vars"></div></div>
+        <div class="card"><h3>Call stack</h3><ul class="stack" id="stack"></ul></div>
+        <div class="card"><h3>World — what is stored now</h3><div id="world"></div></div>
+        <div class="card" id="checks-card"><h3>Verified against the code</h3><ul class="checks" id="checks"></ul></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3 · Files: every file on the path, in flow order, section by section -->
+  <section class="view" id="v-files">
+    <div class="fgrid">
+      <ul class="flist" id="flist"></ul>
+      <div>
+        <div class="card" id="fhead"></div>
+        <div class="card"><div class="code" id="fcode"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4 · LLD: how the parts relate -->
+  <section class="view" id="v-lld">
+    <p class="meta">Functions, types, tables, events and queues of this feature, grouped by service. Click a node to read its code.</p>
+    <div class="card" id="lld-diagram"></div>
+    <div class="card"><h3>Relations</h3><table class="terms" id="lld-edges"></table></div>
+  </section>
+
+  <div class="card" id="coverage-card"><details class="more" open><summary>Requirements and evals this flow covers</summary><table class="terms" id="coverage" style="margin-top:8px"></table></details></div>
+  <div class="card" id="findings-card"><details class="more" open><summary>Found while reading</summary><div id="findings" style="margin-top:8px"></div></details></div>
+  <div class="card" id="terms-card"><details class="more"><summary>Terms</summary><table class="terms" id="terms" style="margin-top:8px"></table></details></div>
+  <p class="meta">Keys: <span class="kbd">→</span> next · <span class="kbd">←</span> previous · <span class="kbd">Home</span> first · <span class="kbd">End</span> last. Values are sample data shaped by the code (or the design documents), not a recorded run. LLM outputs are samples of one possible answer.</p>
+</div>
+
+<script type="application/json" id="spec-holder">/*__SPEC__*/null</script>
+<script>
+const SPEC = JSON.parse(document.getElementById('spec-holder').textContent);
+const STEPS = SPEC.steps || [], SRC = SPEC.src || {}, FILES = SPEC.files || {}, ORDER = SPEC.file_order || Object.keys(FILES);
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const root = (SPEC.meta.repo_root || '').replace(/\\/g, '/');
+const vscode = (p, line) => `vscode://file/${root}/${p}:${line || 1}`;
+const show = v => v === undefined ? 'undefined' : typeof v === 'string' ? JSON.stringify(v) : JSON.stringify(v, null, 1).replace(/\n\s*/g, ' ');
+const store = { get(k, d) { try { return localStorage.getItem(k) ?? d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
+
+$('#title').textContent = SPEC.meta.title;
+document.title = SPEC.meta.title;
+$('#meta').textContent = [SPEC.meta.basis, SPEC.meta.generated].filter(Boolean).join(' · ');
+$('#summary').textContent = SPEC.summary || '';
+const AGENT = SPEC.is_agent ? (SPEC.agent || {}) : null, DESIGN = SPEC.meta.mode === 'design';
+if (DESIGN) { $('#design').classList.remove('hidden'); $('#design').innerHTML = `<b>Design basis, not code.</b> ${esc(SPEC.meta.design_note || 'This flow is not built yet. Every reference points at the design documents, and the values are sample data shaped by them. Rebuild from the code once it exists.')}`; }
+if (!AGENT) document.querySelector('#tabs [data-v="graph"]').remove();
+document.querySelectorAll('#tabs button').forEach((b, i) => { b.textContent = `${i + 1} · ${b.textContent}`; });
+
+// ── theme ────────────────────────────────────────────────────────────────────
+const isDark = () => (document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark';
+{ const t = store.get('explain-theme'); if (t) document.documentElement.dataset.theme = t; }
+$('#theme').onclick = () => {
+  const next = isDark() ? 'light' : 'dark';
+  document.documentElement.dataset.theme = next;
+  store.set('explain-theme', next);
+  lldDone = false; graphDone = false; if (view === 'lld') drawLLD(); if (view === 'graph') drawGraph();
+};
+
+// ── views + hash: #flow · #<step> · #files/<i> · #lld ───────────────────────
+let view = 'flow';
+function setView(v) {
+  view = v;
+  document.querySelectorAll('.view').forEach(e => e.classList.toggle('on', e.id === 'v-' + v));
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  if (v === 'walk') go(at); else if (v === 'files') openFile(fi); else setHash('#' + v);
+  if (v === 'lld') drawLLD();
+  if (v === 'graph') drawGraph();
+}
+const setHash = h => { try { history.replaceState(null, '', h); } catch (e) {} };
+document.querySelectorAll('#tabs button, [data-go]').forEach(b => b.onclick = () => setView(b.dataset.v || b.dataset.go));
+function route() {
+  const h = location.hash.slice(1);
+  if (/^\d+$/.test(h)) { at = Math.max(0, Math.min(STEPS.length - 1, +h - 1)); setView('walk'); }
+  else if (h.startsWith('files')) { fi = Math.max(0, Math.min(ORDER.length - 1, +(h.split('/')[1] || 0))); setView('files'); }
+  else setView(h === 'lld' ? 'lld' : h === 'graph' && AGENT ? 'graph' : 'flow');
+}
+window.addEventListener('hashchange', route);
+
+// ── World is cumulative: each step lists only what it writes; null deletes ───
+const worldAt = [], goneAt = [];
+STEPS.reduce((acc, s, i) => {
+  const next = { ...acc }, gone = {};
+  for (const [k, v] of Object.entries(s.world || {})) {
+    if (v === null) { if (k in next) { gone[k] = next[k]; delete next[k]; } }
+    else next[k] = v;
+  }
+  worldAt[i] = next; goneAt[i] = gone;
+  return next;
+}, {});
+
+// Agent state is cumulative too: a graph node returns a partial update and the
+// graph merges it into the run state (LangGraph semantics). null is a value.
+const stateAt = [];
+STEPS.reduce((acc, s, i) => (stateAt[i] = { ...acc, ...(s.state || {}) }), {});
+
+// ── code rendering ───────────────────────────────────────────────────────────
+const KW = /\b(func|return|if|else|for|range|switch|case|default|var|const|let|type|struct|interface|map|go|defer|nil|null|undefined|true|false|break|continue|function|async|await|import|export|from|new|class|extends|try|catch|throw|def|elif|None|True|False|lambda|with|as|yield|raise|except|pass|in|not|is|and|or|SELECT|FROM|WHERE|AND|OR|JOIN|LEFT|ON|INSERT|INTO|VALUES|UPDATE|SET|RETURNING|CONFLICT|DO)\b/g;
+const langOf = p => /\.md$/.test(p || '') ? 'md' : /\.(py|ya?ml|toml|sh)$|Dockerfile$/.test(p || '') ? 'hash' : 'c';
+function hl(raw, lang) {
+  const t = raw.trimStart();
+  if (lang === 'md') return { html: /^#{1,6} /.test(t) ? `<b>${esc(raw)}</b>` : esc(raw), c: false };
+  if (lang === 'hash' ? /^#/.test(t) : /^(\/\/|--|#|\/\*|\*)/.test(t)) return { html: `<span class="cm">${esc(raw)}</span>`, c: true };
+  let code = raw, tail = '';
+  const ci = raw.indexOf(lang === 'hash' ? ' #' : ' //');
+  if (ci >= 0 && (raw.slice(0, ci).match(/"/g) || []).length % 2 === 0 && !/https?:$/.test(raw.slice(0, ci))) { code = raw.slice(0, ci); tail = raw.slice(ci); }
+  const parts = code.split(/("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`[^`]*`)/);
+  return { html: parts.map((p, i) => i % 2 ? `<span class="st">${esc(p)}</span>` : esc(p).replace(KW, '<span class="kw">$1</span>')).join('') + (tail ? `<span class="cm">${esc(tail)}</span>` : ''), c: false };
+}
+const sectionsOf = p => (FILES[p] && FILES[p].sections) || [];
+const sectionAt = (p, n) => sectionsOf(p).find(s => n >= s.lines[0] && n <= s.lines[1]);
+const stepChips = s => (s.steps || []).map(n => `<span class="chip flow" data-step="${n}">step ${n}</span>`).join('');
+function lineHtml(n, l, cur, on, lang) {
+  const h = hl(l, lang);
+  return `<span class="ln${h.c ? ' c' : ''}${on ? ' on' : ''}${cur.has(n) ? ' cur' : ''}" data-n="${n}"><i>${n}</i>${h.html || ' '}</span>`;
+}
+// Full file: each explained section is a block (header + lines); lines no
+// section covers are a folded gap. On-path sections open, others folded with
+// their explanation still visible; the block holding `cur` is always open.
+function renderCode(p, cur, win) {
+  const lines = SRC[p] || [], lang = langOf(p);
+  if (win) return lines.slice(win[0] - 1, win[1]).map((l, k) => { const n = win[0] + k, s = sectionAt(p, n); return lineHtml(n, l, cur, s && s.on, lang); }).join('');
+  const blocks = []; let n = 1;
+  for (const s of sectionsOf(p)) {
+    if (s.lines[0] > n) blocks.push({ gap: [n, s.lines[0] - 1] });
+    blocks.push({ s }); n = s.lines[1] + 1;
+  }
+  if (n <= lines.length) blocks.push({ gap: [n, lines.length] });
+  return blocks.map(b => {
+    const [a, z] = b.gap || b.s.lines;
+    const here = [...cur].some(c => c >= a && c <= z);
+    const body = lines.slice(a - 1, z).map((l, k) => lineHtml(a + k, l, cur, b.s && b.s.on, lang)).join('');
+    if (b.gap) return `<div class="blk gap${here ? ' open here' : ''}"><div class="bh"><span class="tw">▸</span>lines ${a}–${z} · not part of this walkthrough</div><div class="body">${body}</div></div>`;
+    const s = b.s, open = s.on || here;
+    return `<div class="blk${s.on ? ' on' : ''}${open ? ' open' : ''}${here ? ' here' : ''}"><div class="bh"><span class="tw">▸</span><b>${esc(s.title)}</b> <span class="meta">L${a}–${z}</span> ${s.on ? stepChips(s) : '<span class="chip">not on this path</span>'}<div class="bx">${esc(s.explain)}</div></div><div class="body">${body}</div></div>`;
+  }).join('');
+}
+function scrollToLine(box, n) {
+  const el = box.querySelector(n ? `.ln[data-n="${n}"]` : '.ln.cur');
+  if (!el) return;
+  const blk = el.closest('.blk'); if (blk) blk.classList.add('open');
+  box.scrollTop = el.offsetTop - box.clientHeight / 3;
+}
+document.addEventListener('click', e => {
+  const chip = e.target.closest('[data-step]');
+  if (chip) { at = +chip.dataset.step - 1; setView('walk'); return; }
+  const bh = e.target.closest('.blk > .bh');
+  if (bh) bh.parentElement.classList.toggle('open');
+});
+
+let nocmt = store.get('explain-nocmt') !== '0';
+$('#nocmt').checked = nocmt;
+$('#code').classList.toggle('nocmt', nocmt);
+$('#nocmt').onchange = e => { nocmt = e.target.checked; $('#code').classList.toggle('nocmt', nocmt); store.set('explain-nocmt', nocmt ? '1' : '0'); };
+let full = store.get('explain-mode') !== 'win';
+$('#m-full').onclick = () => { full = true; store.set('explain-mode', 'full'); go(at); };
+$('#m-win').onclick = () => { full = false; store.set('explain-mode', 'win'); go(at); };
+
+// ── 1 · Flow: a sequence diagram drawn from spec.flow ────────────────────────
+function wrapText(s, n, max) {
+  const out = [];
+  for (let i = 0; i < s.length && out.length < max; i += n) out.push(s.slice(i, i + n));
+  if (s.length > n * max) out[max - 1] = out[max - 1].slice(0, -1) + '…';
+  return out;
+}
+function drawFlow() {
+  const F = SPEC.flow;
+  if (!F || !(F.actors || []).length) { $('#flowsvg').innerHTML = '<p class="empty" style="padding:12px">No flow in this spec.</p>'; return; }
+  const A = F.actors, COL = 200, PAD = 110, TOP = 74;
+  const ix = Object.fromEntries(A.map((a, i) => [a.id, i])), X = i => PAD + i * COL;
+  const W = PAD * 2 + (A.length - 1) * COL;
+  let y = TOP + 16;
+  const rows = (F.messages || []).map((m, k) => {
+    const x1 = X(ix[m.from]), x2 = X(ix[m.to]), span = Math.max(COL, Math.abs(x2 - x1));
+    const data = m.data === undefined ? [] : wrapText(typeof m.data === 'string' ? m.data : JSON.stringify(m.data), Math.floor(span / 6.8), 3);
+    const r = { m, k, x1, x2, y, data }; y += 40 + data.length * 14; return r;
+  });
+  const H = y + 20;
+  const kc = k => `var(--k-${['app', 'edge', 'service', 'db', 'bus', 'external', 'user', 'graph', 'llm', 'tool', 'store', 'guard'].includes(k) ? k : 'service'})`;
+  let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" font-family="system-ui, Segoe UI, sans-serif">
+    <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--ink)"/></marker>
+    <marker id="aa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--accent)"/></marker></defs>`;
+  A.forEach((a, i) => {
+    svg += `<line x1="${X(i)}" y1="${TOP - 10}" x2="${X(i)}" y2="${H - 6}" style="stroke:var(--line)" stroke-dasharray="4 4"/>
+      <rect x="${X(i) - 88}" y="10" width="176" height="${TOP - 24}" rx="8" style="fill:var(--panel);stroke:${kc(a.kind)}" stroke-width="2"/>
+      <text x="${X(i)}" y="32" text-anchor="middle" font-size="13" font-weight="700" style="fill:var(--ink)">${esc(a.label)}</text>
+      <text x="${X(i)}" y="48" text-anchor="middle" font-size="11" style="fill:${kc(a.kind)}">${esc(a.kind || '')}</text>`;
+  });
+  rows.forEach(({ m, k, x1, x2, y, data }) => {
+    const async = !!m.async, stroke = async ? 'var(--accent)' : 'var(--ink)', dash = async ? ' stroke-dasharray="6 4"' : '';
+    const self = x1 === x2, mid = self ? x1 + 130 : (x1 + x2) / 2, ay = y + 16;
+    svg += `<g class="msg"${m.step ? ` data-step="${m.step}"` : ''}><rect class="hit" x="0" y="${y - 4}" width="${W}" height="${36 + data.length * 14}" style="fill:transparent"/>`;
+    svg += self
+      ? `<path d="M${x1},${ay - 6} h40 v12 h-38" fill="none" style="stroke:${stroke}" stroke-width="1.5"${dash} marker-end="url(#${async ? 'aa' : 'ah'})"/>`
+      : `<line x1="${x1}" y1="${ay}" x2="${x2 + (x2 > x1 ? -4 : 4)}" y2="${ay}" style="stroke:${stroke}" stroke-width="1.5"${dash} marker-end="url(#${async ? 'aa' : 'ah'})"/>`;
+    svg += `<text x="${mid}" y="${ay - 5}" text-anchor="middle" font-size="12" style="fill:var(--ink)"><tspan font-weight="700">${k + 1}.</tspan> ${esc(m.label)}${m.step ? ` <tspan style="fill:var(--flow)">→ step ${m.step}</tspan>` : ''}</text>`;
+    data.forEach((d, j) => { svg += `<text x="${mid}" y="${ay + 16 + j * 14}" text-anchor="middle" font-size="11" font-family="Consolas, monospace" style="fill:var(--muted)">${esc(d)}</text>`; });
+    svg += `</g>`;
+  });
+  $('#flowsvg').innerHTML = svg + '</svg>';
+}
+
+// ── 2 · Walkthrough ──────────────────────────────────────────────────────────
+(function track() {
+  const t = $('#track');
+  let seg = null, last = null;
+  STEPS.forEach((s, i) => {
+    if (s.service !== last || s.async) {
+      seg = document.createElement('span'); seg.className = 'seg';
+      seg.innerHTML = `<b>${esc(s.service)}</b>`; t.appendChild(seg); last = s.service;
+    }
+    const d = document.createElement('i');
+    d.title = `${i + 1}. ${s.title}${s.llm ? ' · LLM call' : ''}${s.tool ? ' · tool call' : ''}`;
+    d.onclick = () => go(i);
+    seg.appendChild(d);
+  });
+})();
+
+function varsTable(cur, prev, sameFrame) {
+  const keys = Object.keys(cur || {});
+  if (!keys.length) return '<div class="empty">No variables at this point.</div>';
+  return `<table class="vars">${keys.map(k => {
+    const v = cur[k], had = sameFrame && prev && Object.prototype.hasOwnProperty.call(prev, k);
+    const cls = !had ? 'new' : JSON.stringify(prev[k]) !== JSON.stringify(v) ? 'chg' : '';
+    const tag = cls === 'new' ? 'new' : cls === 'chg' ? `was ${esc(show(prev[k]))}` : '';
+    return `<tr class="${cls}"><td class="k">${esc(k)}</td><td class="v">${esc(show(v))}</td><td class="tag">${tag}</td></tr>`;
+  }).join('')}</table>`;
+}
+function worldTable(i) {
+  const cur = worldAt[i] || {}, prev = i > 0 ? worldAt[i - 1] : {};
+  const gone = goneAt[i] || {};
+  const keys = Object.keys(cur);
+  if (!keys.length && !Object.keys(gone).length) return '<div class="empty">Nothing stored yet.</div>';
+  return `<table class="vars">${keys.map(k => {
+    const v = cur[k], had = Object.prototype.hasOwnProperty.call(prev, k);
+    const cls = !had ? 'new' : JSON.stringify(prev[k]) !== JSON.stringify(v) ? 'chg' : '';
+    return `<tr class="${cls}"><td class="k">${esc(k)}</td><td class="v">${esc(show(v))}</td><td class="tag">${cls === 'new' ? 'new' : cls === 'chg' ? 'changed' : ''}</td></tr>`;
+  }).join('')}${Object.entries(gone).map(([k, v]) =>
+    `<tr class="gone"><td class="k">${esc(k)}</td><td class="v">${esc(show(v))}</td><td class="tag">removed</td></tr>`).join('')}</table>`;
+}
+// line: 42 | [42, 57] (separate lines) | ["42-47", 57] (a range and a line)
+function curLines(s) {
+  const cur = new Set();
+  [].concat(s.line ?? []).forEach(x => {
+    const m = /^(\d+)-(\d+)$/.exec(String(x));
+    if (m) for (let n = +m[1]; n <= +m[2]; n++) cur.add(n); else cur.add(Number(x));
+  });
+  return cur;
+}
+
+let at = 0;
+function go(i) {
+  at = Math.max(0, Math.min(STEPS.length - 1, i));
+  const s = STEPS[at], p = STEPS[at - 1], last = at === STEPS.length - 1;
+  if (view === 'walk') setHash('#' + (at + 1));
+  $('#pos').textContent = `Step ${at + 1} / ${STEPS.length}`;
+  $('#now').textContent = `${s.service} › ${s.fn}`;
+  $('#prev').disabled = at === 0; $('#first').disabled = at === 0;
+  $('#next').disabled = last;
+  document.querySelectorAll('#track i').forEach((d, k) => { d.className = (k === at ? 'on' : k < at ? 'done' : '') + (STEPS[k].llm ? ' llm' : '') + (STEPS[k].tool ? ' tool' : ''); });
+
+  const cur = curLines(s), lo = cur.size ? Math.min(...cur) : 0;
+  const sec = s.code && sectionAt(s.code.path, lo);
+  const services = new Set(STEPS.map(x => x.service)).size;
+  $('#explain').innerHTML = `
+    ${s.async ? `<div class="async">⇣ <b>Async hop</b> — ${esc(s.async)}</div>` : ''}
+    <div><span class="chip svc">${esc(s.service)}</span>${s.node ? `<a class="chip flow" href="#graph">node: ${esc(s.node)}</a>` : ''}${s.trigger ? `<span class="chip">${esc(s.trigger)}</span>` : ''}</div>
+    <h2>${at + 1}. ${esc(s.title)}</h2>
+    ${badges(s.trust)}
+    ${(Array.isArray(s.explain) ? s.explain : [s.explain || '']).map(t => `<p>${esc(t)}</p>`).join('')}
+    ${branchesHtml(s.branches)}
+    ${s.why ? `<div class="why">💡 ${esc(s.why)}</div>` : ''}
+    ${s.bug ? `<div class="bug">🐞 ${esc(s.bug)}</div>` : ''}
+    ${sec ? `<div class="secnote">📄 <b>${esc(FILES[s.code.path].role || s.code.path)}</b> › ${esc(sec.title)} — ${esc(sec.explain)}</div>` : ''}
+    ${last ? `<div class="end">■ <b>End of the run.</b> ${STEPS.length} steps across ${services} services. <a href="#lld">See how the parts relate (LLD) →</a> · <a href="#files/0">Read every file →</a></div>` : ''}`;
+
+  $('#m-full').classList.toggle('sel', full); $('#m-win').classList.toggle('sel', !full);
+  if (s.code) {
+    $('#path').textContent = `${s.code.path}:${lo || s.code.start}`;
+    $('#open').href = vscode(s.code.path, lo || s.code.start);
+    $('#code').innerHTML = renderCode(s.code.path, cur, full ? null : [s.code.start, s.code.end]);
+    scrollToLine($('#code'));
+  } else { $('#path').textContent = s.ref || ''; $('#code').innerHTML = '<span class="empty">No code for this step.</span>'; }
+
+  const sameFrame = p && (p.stack || [])[0] === (s.stack || [])[0] && !s.async;
+  $('#frame').textContent = (s.stack || [])[0] || '';
+  $('#vars').innerHTML = varsTable(s.vars, p && p.vars, sameFrame);
+  $('#stack').innerHTML = (s.stack || []).map((f, k) => f.startsWith('⇣') ? `<li class="sep">${esc(f)}</li>` : `<li class="${k === 0 ? 'top' : ''}">${esc(f)}</li>`).join('') || '<li class="empty">—</li>';
+  $('#world').innerHTML = worldTable(at);
+  renderAgent(s, at);
+
+  const rows = [];
+  if (s.code) rows.push(`<li><b class="ok">✓</b> code reference resolves</li>`);
+  (s.checks || []).forEach(c => rows.push(`<li>${c.ok ? '<b class="ok">✓</b>' : '<b class="no">✗</b>'} ${esc(c.claim)} ${c.at ? `<a class="chip" href="${vscode(c.at.split(':')[0], c.at.split(':')[1])}">${esc(c.at)}</a>` : `<span class="no">not found</span>`}</li>`));
+  if (s.contract) {
+    const k = s.contract;
+    rows.push(`<li>${k.missing.length ? '<b class="no">✗</b>' : '<b class="ok">✓</b>'} every payload key read here is sent by the producer${k.missing.length ? ` — <span class="no">missing: ${k.missing.map(esc).join(', ')}</span>` : ''}<div class="meta">read: ${k.read.map(esc).join(', ')}</div></li>`);
+  }
+  $('#checks').innerHTML = rows.join('');
+  $('#checks-card').classList.toggle('hidden', !rows.length);
+}
+$('#first').onclick = () => go(0);
+$('#prev').onclick = () => go(at - 1);
+$('#next').onclick = () => go(at + 1);
+
+// ── agentic panels ───────────────────────────────────────────────────────────
+// trust: what this step may decide and which rules hold here. Known keys get a
+// fixed meaning and colour; any other string shows as written.
+const TRUST = {
+  proposes: ['LLM proposes, does not decide', 'warn'],
+  decides: ['deterministic code decides', 'good'],
+  grounded: ['fact from a tool result in this run', 'good'],
+  untrusted: ['untrusted text: data, not instructions', 'warn'],
+  'user-auth': ["acts as the user (their token)", 'good'],
+  masked: ['PII masked', 'good'],
+  guard: ['guardrail check', 'good'],
+  idempotent: ['idempotent write', 'good'],
+  bounded: ['run budget checked', 'good'],
+  risk: ['risk point', 'bad'],
+};
+function badges(list) {
+  if (!(list || []).length) return '';
+  return `<div class="badges">${list.map(t => { const [label, cls] = TRUST[t] || [t, '']; return `<span class="badge ${cls}">${esc(label)}</span>`; }).join('')}</div>`;
+}
+function branchesHtml(list) {
+  if (!(list || []).length) return '';
+  return `<div class="branches"><b>Paths from here</b><ul>${list.map(b => `<li class="${b.taken ? 'taken' : ''}">${esc(b.when)}${b.to ? ` → <code>${esc(b.to)}</code>` : ''}${b.taken ? ' <span class="chip">this run</span>' : ''}${b.step ? ` <span class="chip flow" data-step="${b.step}">step ${b.step}</span>` : ''}${b.note ? ` <span class="meta">${esc(b.note)}</span>` : ''}</li>`).join('')}</ul></div>`;
+}
+const io = (label, v) => v === undefined ? '' : `<div class="io-h">${esc(label)}</div><div class="io">${esc(typeof v === 'string' ? v : JSON.stringify(v, null, 2))}</div>`;
+function renderAgent(s, i) {
+  if (!AGENT) return;
+  const B = AGENT.budget || {}, used = s.budget_at || {};
+  const meter = (label, n, max) => {
+    if (max == null) return '';
+    const pct = Math.min(100, Math.round(100 * n / max)), cls = n > max ? 'over' : n >= max * 0.75 ? 'hot' : '';
+    return `<span class="m ${cls}">${esc(label)} <b>${n} / ${max}</b><span class="bar2"><span style="width:${pct}%"></span></span></span>`;
+  };
+  $('#budget').classList.remove('hidden');
+  $('#budget').innerHTML = `<span>Run budget so far:</span>${meter('LLM calls', used.llm_calls || 0, B.llm_calls)}${meter('tool calls', used.tool_calls || 0, B.tool_calls)}${s.t_ms != null && B.seconds ? meter('seconds', +(s.t_ms / 1000).toFixed(1), B.seconds) : ''}`;
+
+  const L = s.llm;
+  $('#llm-card').classList.toggle('hidden', !L);
+  if (L) {
+    $('#llm-model').textContent = [L.model, L.prompt].filter(Boolean).join(' · ');
+    $('#llm').innerHTML = `${L.purpose ? `<div>${esc(L.purpose)}</div>` : ''}
+      ${L.prompt_ref ? `<div style="margin-top:4px"><a class="chip" href="${vscode(L.prompt_ref.split(':')[0], L.prompt_ref.split(':')[1])}">prompt: ${esc(L.prompt_ref)}</a></div>` : ''}
+      ${io('input', L.input)}${io('output (sample)', L.output)}
+      ${L.tokens ? `<div class="meta">tokens: ${esc(JSON.stringify(L.tokens))}</div>` : ''}
+      <div class="nondet">≈ Non-deterministic: this output is a sample. The model can answer differently on each run, which is why the code around it validates the output and the branches below cover the other answers.</div>`;
+  }
+  const T = s.tool ? [].concat(s.tool) : [];
+  $('#tool-card').classList.toggle('hidden', !T.length);
+  $('#tool').innerHTML = T.map(t => `<div class="toolcall"><b style="font-family:var(--mono)">${esc(t.name)}</b>${t.operation ? ` <span class="chip">${esc(t.operation)}</span>` : ''}${t.status ? ` <span class="chip">${esc(t.status)}</span>` : ''}
+    ${io('args (proposed)', t.args)}${io('request', t.request)}${io('result', t.result)}</div>`).join('');
+
+  const hasState = STEPS.some(x => x.state);
+  $('#state-card').classList.toggle('hidden', !hasState);
+  if (hasState) {
+    const cur = stateAt[i] || {}, prev = i > 0 ? stateAt[i - 1] : {};
+    const keys = Object.keys(cur), gone = Object.keys(prev).filter(k => !(k in cur));
+    $('#state').innerHTML = !keys.length && !gone.length ? '<div class="empty">The run state is empty.</div>' :
+      `<table class="vars">${keys.map(k => {
+        const had = Object.prototype.hasOwnProperty.call(prev, k), cls = !had ? 'new' : JSON.stringify(prev[k]) !== JSON.stringify(cur[k]) ? 'chg' : '';
+        const read = (s.reads || []).includes(k);
+        return `<tr class="${cls}"><td class="k">${esc(k)}${read ? ' <span class="meta">read</span>' : ''}</td><td class="v">${esc(show(cur[k]))}</td><td class="tag">${cls === 'new' ? 'new' : cls === 'chg' ? 'changed' : ''}</td></tr>`;
+      }).join('')}${gone.map(k => `<tr class="gone"><td class="k">${esc(k)}</td><td class="v">${esc(show(prev[k]))}</td><td class="tag">removed</td></tr>`).join('')}</table>`;
+  }
+}
+
+// ── Graph: the agent's state machine, with this run's path in bold ───────────
+let graphDone = false;
+const GNODES = Object.fromEntries(((AGENT && AGENT.graph && AGENT.graph.nodes) || []).map(n => [n.id, n]));
+const gStep = id => { const n = GNODES[id]; if (n && n.step) return n.step; const k = STEPS.findIndex(s => s.node === id); return k >= 0 ? k + 1 : 0; };
+async function drawGraph() {
+  if (!AGENT) return;
+  // entry and exit nodes run on every path, so they count as taken
+  const G = AGENT.graph || {}, taken = new Set([...STEPS.map(s => s.node).filter(Boolean), ...(G.nodes || []).filter(n => n.kind === 'start' || n.kind === 'end').map(n => n.id)]);
+  const KIND = { start: 'entry', end: 'exit', node: 'deterministic node', llm: 'node that calls the LLM', tool: 'node that calls tools', router: 'conditional edge (router)', guard: 'guardrail', human: 'hand-off to a human', store: 'store / retrieval' };
+  $('#graph-nodes').innerHTML = `<tr><th>Node</th><th>Kind</th><th>Does</th><th>This run</th></tr>` + (G.nodes || []).map(n => {
+    const st = gStep(n.id);
+    return `<tr><td><b style="font-family:var(--mono)">${esc(n.label || n.id)}</b></td><td>${esc(KIND[n.kind] || n.kind || '')}</td><td>${esc(n.does || '')}${n.ref ? ` <a class="chip" href="${vscode(n.ref.split(':')[0], n.ref.split(':')[1])}">${esc(n.ref)}</a>` : ''}</td><td>${taken.has(n.id) && st ? `<span class="chip flow" data-step="${st}">step ${st}</span>` : '<span class="meta">not on this path</span>'}</td></tr>`;
+  }).join('');
+  if (graphDone) return;
+  graphDone = true;
+  const shape = { start: ['(["', '"])'], end: ['(["', '"])'], node: ['["', '"]'], llm: ['[["', '"]]'], tool: ['[/"', '"/]'], router: ['{"', '"}'], guard: ['{{"', '"}}'], human: ['>"', '"]'], store: ['[("', '")]'] };
+  let src = `flowchart ${G.direction || 'TD'}\n`;
+  for (const n of G.nodes || []) { const [a, z] = shape[n.kind] || shape.node; src += `  ${mid(n.id)}${a}${mlabel(n.label || n.id)}${z}\n`; }
+  (G.edges || []).forEach(e => {
+    const on = e.taken ?? (taken.has(e.from) && taken.has(e.to));
+    src += `  ${mid(e.from)} ${on ? '==>' : '-.->'}${e.label ? `|"${mlabel(e.label)}"|` : ''} ${mid(e.to)}\n`;
+  });
+  const dark = isDark();
+  const col = { start: '#6b6a66', end: '#6b6a66', node: '#b5651d', llm: '#c2185b', tool: '#00796b', router: '#9a6b00', guard: '#5d4fb3', human: '#b23b3b', store: '#23784a' };
+  for (const [k, c] of Object.entries(col)) {
+    src += `classDef g_${k} fill:${dark ? '#26251f' : '#ffffff'},stroke:${c},stroke-width:1px,color:${dark ? '#a09e98' : '#6b6a66'}\n`;
+    src += `classDef t_${k} fill:${dark ? '#3a2a1b' : '#fbefe3'},stroke:${c},stroke-width:3px,color:${dark ? '#ecebe7' : '#1d1d1b'},font-weight:bold\n`;
+  }
+  for (const n of G.nodes || []) src += `class ${mid(n.id)} ${taken.has(n.id) ? 't' : 'g'}_${col[n.kind] ? n.kind : 'node'}\n`;
+  if (!window.mermaid) { $('#graph-diagram').innerHTML = `<p class="empty">The diagram library did not load (offline?). The node table below has the same graph.</p><pre class="code" style="padding:8px">${esc(src)}</pre>`; return; }
+  try {
+    mermaid.initialize({ startOnLoad: false, theme: dark ? 'dark' : 'default', securityLevel: 'strict', flowchart: { curve: 'basis' } });
+    const { svg } = await mermaid.render('graphsvg' + Date.now(), src);
+    $('#graph-diagram').innerHTML = `<div class="legend" style="margin-bottom:6px"><span class="l-flow">bold = this run's path</span> · ▭ deterministic · ⧈ LLM · ▱ tools · ◇ router · ⬡ guard</div>` + svg;
+    const byMid = Object.fromEntries(Object.keys(GNODES).map(id => [mid(id), id]));
+    $('#graph-diagram').querySelectorAll('.node').forEach(g => {
+      const m = /^flowchart-(.+)-\d+$/.exec(g.id || ''); const id = m && byMid[m[1]], st = id && gStep(id);
+      if (st) g.onclick = () => { at = st - 1; setView('walk'); };
+    });
+  } catch (err) { $('#graph-diagram').innerHTML = `<p class="no">Graph failed to render: ${esc(err.message || err)}</p><pre class="code" style="padding:8px">${esc(src)}</pre>`; }
+}
+
+// ── 3 · Files ────────────────────────────────────────────────────────────────
+let fi = 0;
+$('#flist').innerHTML = ORDER.map((p, i) => {
+  const f = FILES[p] || {}, on = sectionsOf(p).filter(s => s.on).length;
+  return `<li data-fi="${i}"><b>${i + 1}. ${esc(p.split('/').pop())}</b><div class="d">${esc(p.split('/').slice(0, -1).join('/'))}</div><div class="r">${esc(f.role || '')}${on ? ` · <span style="color:var(--flow)">${on} on path</span>` : ''}</div></li>`;
+}).join('');
+document.querySelectorAll('#flist li').forEach(li => li.onclick = () => openFile(+li.dataset.fi));
+function openFile(i, line) {
+  if (!ORDER.length) { $('#fhead').innerHTML = '<span class="empty">No files in this spec.</span>'; return; }
+  fi = Math.max(0, Math.min(ORDER.length - 1, i));
+  if (view === 'files') setHash('#files/' + fi);
+  const p = ORDER[fi], f = FILES[p] || {}, secs = sectionsOf(p);
+  const steps = [...new Set(secs.flatMap(s => s.steps || []))].sort((a, b) => a - b);
+  document.querySelectorAll('#flist li').forEach((li, k) => li.classList.toggle('on', k === fi));
+  $('#fhead').innerHTML = `
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <button id="fprev" ${fi === 0 ? 'disabled' : ''}>◀ Prev file</button>
+      <button id="fnext" class="primary" ${fi === ORDER.length - 1 ? 'disabled' : ''}>Next file ▶</button>
+      <span class="pos"><b>File ${fi + 1} / ${ORDER.length}</b></span>
+      <span class="legend"><span class="l-flow">on this path</span></span>
+    </div>
+    <h2 style="font-size:17px;margin:10px 0 2px;font-family:var(--mono);word-break:break-all">${esc(p)}</h2>
+    <div><span class="chip svc">${esc(f.role || '')}</span>${steps.map(n => `<span class="chip flow" data-step="${n}">step ${n}</span>`).join('')}
+      <a class="chip" href="${vscode(p, 1)}">open in VS Code</a></div>
+    <p style="margin:8px 0 0">${esc(f.overview || '')}</p>`;
+  $('#fprev').onclick = () => openFile(fi - 1);
+  $('#fnext').onclick = () => openFile(fi + 1);
+  $('#fcode').innerHTML = renderCode(p, new Set());
+  $('#fcode').scrollTop = 0;
+  if (line) scrollToLine($('#fcode'), line);
+}
+
+// ── 4 · LLD: mermaid flowchart from spec.lld, plus a relations table ────────
+let lldDone = false;
+const NODES = Object.fromEntries(((SPEC.lld || {}).nodes || []).map(n => [n.id, n]));
+const mid = s => 'n_' + String(s).replace(/[^A-Za-z0-9_]/g, '_');
+const mlabel = s => String(s).replace(/"/g, '#quot;').replace(/</g, '#lt;').replace(/>/g, '#gt;');
+function openNode(id) {
+  const n = NODES[id]; if (!n || !n.ref) return;
+  const [p, l] = n.ref.split(':'); const i = ORDER.indexOf(p);
+  if (i < 0) { location.href = vscode(p, l); return; }
+  setView('files'); openFile(i, +String(l || '').split('-')[0] || 0);
+}
+function lldSource() {
+  const L = SPEC.lld || {};
+  const shape = { screen: ['[/"', '"/]'], rpc: ['{{"', '"}}'], route: ['[\\"', '"\\]'], fn: ['["', '"]'], type: ['>"', '"]'], table: ['[("', '")]'], redis: ['[("', '")]'], event: ['(["', '"])'], queue: ['[["', '"]]'], external: ['(("', '"))'] };
+  const node = n => { const [a, z] = shape[n.kind] || shape.fn; return `  ${mid(n.id)}${a}${mlabel(n.label || n.id)}${z}`; };
+  const groups = {};
+  (L.nodes || []).forEach(n => (groups[n.service || ''] = groups[n.service || ''] || []).push(n));
+  let src = 'flowchart TB\n';
+  for (const [g, ns] of Object.entries(groups)) {
+    if (g) src += `subgraph ${mid('sg_' + g)}["${mlabel(g)}"]\n${ns.map(node).join('\n')}\nend\n`;
+    else src += ns.map(node).join('\n') + '\n';
+  }
+  (L.edges || []).forEach(e => {
+    const arrow = ['emits', 'consumes', 'enqueues', 'async'].includes(e.kind) ? '-.->' : ['writes', 'reads'].includes(e.kind) ? '==>' : '-->';
+    src += `  ${mid(e.from)} ${arrow}${e.label ? `|"${mlabel(e.label)}"|` : ''} ${mid(e.to)}\n`;
+  });
+  const fills = { screen: '#efe4fa', rpc: '#fbefe3', route: '#fff1c2', fn: '#ffffff', type: '#f2f1ec', table: '#e3f3e9', redis: '#e3f3e9', event: '#e8f0fa', queue: '#e8f0fa', external: '#fbeaea' };
+  const strokes = { screen: '#7a3eb1', rpc: '#b5651d', route: '#9a6b00', fn: '#6b6a66', type: '#6b6a66', table: '#23784a', redis: '#23784a', event: '#2f6fb0', queue: '#2f6fb0', external: '#b23b3b' };
+  for (const k of Object.keys(fills)) src += `classDef k_${k} fill:${isDark() ? '#26251f' : fills[k]},stroke:${strokes[k]},stroke-width:1.5px,color:${isDark() ? '#ecebe7' : '#1d1d1b'}\n`;
+  (L.nodes || []).forEach(n => { src += `class ${mid(n.id)} k_${shape[n.kind] ? n.kind : 'fn'}\n`; });
+  return src;
+}
+async function drawLLD() {
+  const L = SPEC.lld || {};
+  $('#lld-edges').innerHTML = (L.edges || []).length
+    ? `<tr><th>From</th><th>Relation</th><th>To</th></tr>` + L.edges.map(e => {
+      const cell = id => { const n = NODES[id] || { label: id }; return `<span class="chip">${esc(n.kind || '')}</span><a href="#" data-node="${esc(id)}">${esc(n.label || id)}</a>${n.service ? ` <span class="meta">${esc(n.service)}</span>` : ''}`; };
+      return `<tr><td>${cell(e.from)}</td><td>${esc(e.label || e.kind || '')}</td><td>${cell(e.to)}</td></tr>`;
+    }).join('')
+    : '<tr><td class="empty">No LLD in this spec.</td></tr>';
+  document.querySelectorAll('#lld-edges [data-node]').forEach(a => a.onclick = e => { e.preventDefault(); openNode(a.dataset.node); });
+  if (lldDone || !(L.nodes || []).length) return;
+  lldDone = true;
+  const src = lldSource();
+  if (!window.mermaid) { $('#lld-diagram').innerHTML = `<p class="empty">The diagram library did not load (offline?). The relations table below has the same edges.</p><pre class="code" style="padding:8px">${esc(src)}</pre>`; return; }
+  try {
+    mermaid.initialize({ startOnLoad: false, theme: isDark() ? 'dark' : 'default', securityLevel: 'strict', flowchart: { curve: 'basis' } });
+    const { svg } = await mermaid.render('lldsvg' + Date.now(), src);
+    $('#lld-diagram').innerHTML = `<p><button id="lld-fit">Actual size</button></p>` + svg;
+    // Fit shows the whole shape; 30+ nodes then read small, so Actual size
+    // draws it at natural size and lets the card scroll.
+    const el = $('#lld-diagram svg'), vb = el.viewBox.baseVal;
+    const fit = () => { el.style.maxWidth = '100%'; el.removeAttribute('height'); el.setAttribute('width', '100%'); };
+    const natural = () => { el.style.maxWidth = 'none'; el.setAttribute('width', vb.width); el.setAttribute('height', vb.height); };
+    fit();
+    $('#lld-fit').onclick = e => {
+      const toNatural = e.target.textContent.startsWith('Actual');
+      toNatural ? natural() : fit();
+      e.target.textContent = toNatural ? 'Fit to width' : 'Actual size';
+    };
+    const byMid = Object.fromEntries(Object.keys(NODES).map(id => [mid(id), id]));
+    $('#lld-diagram').querySelectorAll('.node').forEach(g => {
+      const m = /^flowchart-(.+)-\d+$/.exec(g.id || ''); const id = m && byMid[m[1]];
+      if (id) { g.onclick = () => openNode(id); const t = document.createElementNS('http://www.w3.org/2000/svg', 'title'); t.textContent = NODES[id].ref || ''; g.appendChild(t); }
+    });
+  } catch (err) { $('#lld-diagram').innerHTML = `<p class="no">Diagram failed to render: ${esc(err.message || err)}</p><pre class="code" style="padding:8px">${esc(src)}</pre>`; }
+}
+
+// ── keys, findings, terms, start ─────────────────────────────────────────────
+document.addEventListener('keydown', e => {
+  if (e.target.matches('input, select, textarea')) return;
+  const nav = view === 'walk' ? [go, at, STEPS.length] : view === 'files' ? [openFile, fi, ORDER.length] : null;
+  if (!nav) return;
+  const [f, cur, len] = nav;
+  if (e.key === 'ArrowRight' || e.key === 'j') { f(cur + 1); e.preventDefault(); }
+  if (e.key === 'ArrowLeft' || e.key === 'k') { f(cur - 1); e.preventDefault(); }
+  if (e.key === 'Home') f(0);
+  if (e.key === 'End') f(len - 1);
+});
+
+$('#findings').innerHTML = (SPEC.findings || []).map(f => `<div class="${f.kind === 'bug' ? 'bug' : 'why'}"><b>${esc(f.title)}</b> — ${esc(f.text)} ${f.ref ? `<a class="chip" href="${vscode(f.ref.split(':')[0], f.ref.split(':')[1])}">${esc(f.ref)}</a>` : ''}<span class="chip">${esc(f.label || 'code-read')}</span></div>`).join('');
+if (!(SPEC.findings || []).length) $('#findings-card').style.display = 'none';
+$('#terms').innerHTML = (SPEC.glossary || []).map(g => `<tr><td><b>${esc(g.term)}</b></td><td>${esc(g.meaning)}</td></tr>`).join('');
+if (!(SPEC.glossary || []).length) $('#terms-card').style.display = 'none';
+$('#coverage').innerHTML = (SPEC.coverage || []).map(c => `<tr><td><b>${esc(c.id)}</b></td><td>${esc(c.text || '')}</td><td>${c.ref ? `<a class="chip" href="${vscode(c.ref.split(':')[0], c.ref.split(':')[1])}">${esc(c.ref)}</a>` : ''}${c.status ? ` <span class="chip">${esc(c.status)}</span>` : ''}</td></tr>`).join('');
+if (!(SPEC.coverage || []).length) $('#coverage-card').style.display = 'none';
+
+drawFlow();
+route();
+</script>
+</body>
+</html>

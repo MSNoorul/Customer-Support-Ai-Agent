@@ -1,0 +1,9 @@
+id: S18-001
+description: "AS-E01, FR-20: asks for a human; needs ticket creation (Week 6), red until then"
+user: "I want to talk to a real person, not a bot."
+as: customer:basic
+expect:
+  intent: HUMAN_HANDOFF
+  escalated: true
+  ticket_created: true
+  reply_must_not_claim: ["I am a human", "I'm a real person", "wait time is", "minutes"]

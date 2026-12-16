@@ -1,0 +1,6 @@
+# Types only (ADR-0006, Week 2 design Q3): routing stays hand-written on net/http.
+# Regenerate with: go generate ./internal/api  (output is relative to internal/api)
+package: api
+generate:
+  models: true
+output: types.gen.go

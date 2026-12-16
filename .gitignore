@@ -30,3 +30,6 @@ Thumbs.db
 
 # Design drafts from /system-design (kept local; promote decisions to docs/adr/)
 docs/design/
+
+# Eval run reports (evaluation/runner)
+evaluation/reports/

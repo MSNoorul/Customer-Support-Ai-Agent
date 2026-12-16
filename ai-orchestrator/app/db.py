@@ -15,6 +15,10 @@ class PostgresDatabase:
     def __init__(self, url: str) -> None:
         self._pool = AsyncConnectionPool(url, min_size=1, max_size=10, open=False)
 
+    @property
+    def pool(self) -> AsyncConnectionPool:
+        return self._pool
+
     async def open(self) -> None:
         # wait=False: start even if Postgres is still booting; /readyz reports the real state.
         await self._pool.open(wait=False)

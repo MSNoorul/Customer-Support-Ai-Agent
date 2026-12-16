@@ -14,10 +14,18 @@ type Pinger interface {
 	Ping(ctx context.Context) error
 }
 
-func NewHandler(log *slog.Logger, db Pinger) http.Handler {
+// Module is a domain module that registers its own routes (auth, later orders, refunds, ...).
+type Module interface {
+	Register(mux *http.ServeMux)
+}
+
+func NewHandler(log *slog.Logger, db Pinger, modules ...Module) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", handleLiveness)
 	mux.Handle("GET /readyz", handleReadiness(log, db))
+	for _, m := range modules {
+		m.Register(mux)
+	}
 
 	return withRequestID(withAccessLog(log, mux))
 }

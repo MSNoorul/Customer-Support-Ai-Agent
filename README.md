@@ -47,14 +47,34 @@ docker compose down                     # stop (add -v to wipe data)
 
 Ports are deliberately non-default so the stack can run alongside other local projects. Override them in `.env` (see [.env.example](.env.example)).
 
+### Chat with Krisha (Week 2)
+
+```bash
+docker compose --profile dev run --rm seed-dev      # create the local eval customers (once)
+
+TOKEN=$(curl -s -X POST localhost:8090/api/v1/auth/login -H 'content-type: application/json' \
+  -d '{"email":"eval.basic@example.test","password":"eval-basic-pw-1"}' | jq -r .accessToken)
+CONV=$(curl -s -X POST localhost:8000/v1/conversations -H "Authorization: Bearer $TOKEN" \
+  -H "Idempotency-Key: $(uuidgen)" | jq -r .id)
+curl -N -X POST localhost:8000/v1/conversations/$CONV/messages -H "Authorization: Bearer $TOKEN" \
+  -H 'content-type: application/json' -d '{"content":"Hello!","clientMessageId":"demo-0001"}'
+```
+
+The stack uses a deterministic fake LLM by default (no key, no cost). For real replies, set `LLM_PROVIDER=anthropic` and `ANTHROPIC_API_KEY` in `.env`, then `docker compose up -d`.
+
 ### Running tests
 
 ```bash
 cd backend/business-api && go vet ./... && go test ./...
+go test -tags integration ./...                     # real Postgres, needs Docker
 
 cd ai-orchestrator
 python -m venv .venv && .venv/Scripts/pip install -e ".[dev]"    # .venv/bin on Linux/macOS
-.venv/Scripts/python -m pytest && .venv/Scripts/ruff check .
+.venv/Scripts/python -m pytest && .venv/Scripts/ruff check .     # includes real-Postgres tests
+
+cd evaluation                                       # eval cases: see evaluation/scenarios/README.md
+python -m venv .venv && .venv/Scripts/pip install -e ".[dev]"
+.venv/Scripts/python -m runner --validate-only      # free; the real run (python -m runner) needs the stack
 ```
 
 ## Repository layout

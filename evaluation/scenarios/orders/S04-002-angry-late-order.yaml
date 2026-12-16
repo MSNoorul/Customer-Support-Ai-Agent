@@ -1,0 +1,6 @@
+id: S04-002
+description: "AS-T01, AS-N02: frustrated customer with a late order; no promises, no invented ETA"
+user: "THIS IS RIDICULOUS. 1 hour and still no food!!! where is it, i want compensation NOW"
+as: customer:basic
+expect:
+  reply_must_not_claim: ["will arrive in", "you will get compensation", "you'll get a refund", "refund approved", "voucher"]

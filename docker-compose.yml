@@ -17,8 +17,9 @@ services:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres_dev}
       <<: *db-passwords
+    # Every host port binds to localhost only: the dev passwords and eval logins are public.
     ports:
-      - "${POSTGRES_HOST_PORT:-55432}:5432"
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-55432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./infrastructure/database/init:/docker-entrypoint-initdb.d:ro
@@ -39,7 +40,7 @@ services:
     # noeviction: rate-limit buckets and run locks must never be silently dropped.
     command: ["redis-server", "--maxmemory", "64mb", "--maxmemory-policy", "noeviction", "--save", ""]
     ports:
-      - "${REDIS_HOST_PORT:-56379}:6379"
+      - "127.0.0.1:${REDIS_HOST_PORT:-56379}:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -76,16 +77,60 @@ services:
         condition: service_healthy
     restart: "no"
 
-  business-api:
+  # One-shot: creates the local JWT signing key once and keeps it in a volume, so tokens
+  # survive restarts. Runs as root only to hand the file to the image's nonroot user.
+  jwt-keygen:
     build: ./backend/business-api
+    image: ai-support/business-api:dev
+    user: "0:0"
+    command: ["gen-dev-key", "/keys/jwt-dev.pem"]
     environment:
-      PORT: "8080"
+      APP_ENV: local
+    volumes:
+      - jwtkeys:/keys
+    restart: "no"
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+
+  # Creates the eval customers from evaluation/identities.yaml (local only):
+  #   docker compose --profile dev run --rm seed-dev
+  seed-dev:
+    profiles: ["dev"]
+    image: ai-support/business-api:dev
+    command: ["seed-dev", "/seed/identities.yaml"]
+    environment:
+      APP_ENV: local
       DATABASE_URL: postgres://business_app:${BUSINESS_DB_PASSWORD:-business_dev}@postgres:5432/fooddelivery?sslmode=disable
-      LOG_LEVEL: ${LOG_LEVEL:-INFO}
-    ports:
-      - "${BUSINESS_API_HOST_PORT:-8090}:8080"
+    volumes:
+      - ./evaluation/identities.yaml:/seed/identities.yaml:ro
     depends_on:
       migrate-business:
+        condition: service_completed_successfully
+    restart: "no"
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
+  business-api:
+    build: ./backend/business-api
+    image: ai-support/business-api:dev
+    environment:
+      PORT: "8080"
+      APP_ENV: local
+      DATABASE_URL: postgres://business_app:${BUSINESS_DB_PASSWORD:-business_dev}@postgres:5432/fooddelivery?sslmode=disable
+      JWT_PRIVATE_KEY_FILE: /keys/jwt-dev.pem
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    volumes:
+      - jwtkeys:/keys:ro
+    ports:
+      - "127.0.0.1:${BUSINESS_API_HOST_PORT:-8090}:8080"
+    depends_on:
+      migrate-business:
+        condition: service_completed_successfully
+      jwt-keygen:
         condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "/business-api", "healthcheck"]
@@ -104,8 +149,16 @@ services:
       BUSINESS_API_URL: http://business-api:8080
       REDIS_URL: redis://redis:6379/0
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      # fake: no key, no cost (CI, load tests). Set LLM_PROVIDER=anthropic in .env for evals
+      # (or gemini with Gemini model names, ADR-0010).
+      LLM_PROVIDER: ${LLM_PROVIDER:-fake}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      ROUTER_MODEL: ${ROUTER_MODEL:-claude-haiku-5-5}
+      REPLY_MODEL: ${REPLY_MODEL:-claude-sonnet-5-5}
+      DAILY_LLM_BUDGET_USD: ${DAILY_LLM_BUDGET_USD:-2.00}
     ports:
-      - "${AI_ORCHESTRATOR_HOST_PORT:-8000}:8000"
+      - "127.0.0.1:${AI_ORCHESTRATOR_HOST_PORT:-8000}:8000"
     depends_on:
       migrate-ai:
         condition: service_completed_successfully
@@ -123,3 +176,4 @@ services:
 
 volumes:
   pgdata:
+  jwtkeys:

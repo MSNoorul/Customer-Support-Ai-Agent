@@ -45,31 +45,55 @@ The business API is **contract-first** ([ADR-0006](adr/0006-contract-first-opena
 
 ## 2. ai-orchestrator API
 
-All endpoints need a valid JWT. Customers see only conversations where `owner_id = sub`.
+All endpoints need a valid JWT: RS256 only, with `exp`, `iat`, `sub`, `aud` and `iss` required, and `sub` a UUID. Customer endpoints need the `CUSTOMER` role; a staff token gets `403 FORBIDDEN_ROLE`. Customers see only conversations where `owner_id = sub`; anything else is `404 CONVERSATION_NOT_FOUND`.
 
 ### 2.1 Customer chat
 
-| Method | Path | Purpose |
-|---|---|---|
-| `POST` | `/v1/conversations` | Start a conversation → `201 { id, status }` |
-| `GET` | `/v1/conversations?status=&cursor=` | List the caller's conversations |
-| `GET` | `/v1/conversations/{id}` | Conversation with messages (citations included) |
-| `POST` | `/v1/conversations/{id}/messages` | Send a message; response is an SSE stream (2.2) |
-| `POST` | `/v1/conversations/{id}/escalate` | Ask for a human → summary + ticket |
-| `POST` | `/v1/conversations/{id}/close` | Close; later messages get `409 CONVERSATION_CLOSED` |
-| `POST` | `/v1/messages/{id}/feedback` | `{ rating: UP\|DOWN, reason?, comment? }` |
+| Method | Path | Purpose | Since |
+|---|---|---|---|
+| `POST` | `/v1/conversations` | Start a conversation → `201 { id, status, createdAt }`. Requires `Idempotency-Key`; the same key returns the same conversation (`200`) | W2 |
+| `GET` | `/v1/conversations?status=&limit=&cursor=` | List the caller's conversations, newest activity first | W2 |
+| `GET` | `/v1/conversations/{id}` | Conversation with its last 100 messages (citations included) | W2 |
+| `POST` | `/v1/conversations/{id}/messages` | Send a message; response is an SSE stream (2.2) | W2 |
+| `POST` | `/v1/conversations/{id}/escalate` | Ask for a human → summary + ticket | W6 |
+| `POST` | `/v1/conversations/{id}/close` | Close; later messages get `409 CONVERSATION_CLOSED` | W2 |
+| `POST` | `/v1/messages/{id}/feedback` | `{ rating: UP\|DOWN, reason?, comment? }` | W7 |
 
-Send-message request:
+Send-message request (both fields required; `content` 1–2000 characters, `clientMessageId` 8–128 characters):
 
 ```json
 { "content": "My order is 50 minutes late", "clientMessageId": "c-7f3a9e" }
 ```
 
-`clientMessageId` de-duplicates client retries: resending the same ID returns the original run's result instead of starting a new run. A second message while a run is in flight returns `409 RUN_IN_PROGRESS`.
+`clientMessageId` is the idempotency key for a message:
+
+- Same ID, same content, run finished → the stream replays the stored result (`run.started` + `message.completed`); no new run starts.
+- Same ID, run still in flight → `409 RUN_IN_PROGRESS`.
+- Same ID, different content → `422 IDEMPOTENCY_KEY_REUSED`.
+
+A different message while a run is in flight also returns `409 RUN_IN_PROGRESS`. A run stuck for more than 45 s (for example after a crash) is aborted with a fallback reply on the next send, close or service start ([ADR-0009](adr/0009-run-lock-in-postgres.md)).
+
+**Close** is idempotent by state: closing a closed conversation returns `200` with the same body, so it takes no `Idempotency-Key` (ADR-0009). It returns `409 RUN_IN_PROGRESS` while a run is working.
+
+Orchestrator error codes (problem+json, as in 1.1):
+
+| Code | Status | When |
+|---|---|---|
+| `UNAUTHENTICATED` | 401 | Missing, malformed, expired or wrongly signed token |
+| `FORBIDDEN_ROLE` | 403 | Valid token without the role the endpoint needs |
+| `CONVERSATION_NOT_FOUND` | 404 | Conversation missing or not owned by the caller |
+| `CONVERSATION_CLOSED` | 409 | Message sent to a closed conversation |
+| `RUN_IN_PROGRESS` | 409 | A run is already working on this conversation |
+| `VALIDATION_FAILED` | 422 | Body or header fails validation (empty or too-long content, missing key) |
+| `IDEMPOTENCY_KEY_REUSED` | 422 | `clientMessageId` or `Idempotency-Key` reused with a different body |
 
 ### 2.2 SSE stream
 
 `Content-Type: text/event-stream`. Every event carries `runId`. The client renders `message.delta` progressively and treats `message.completed` as authoritative.
+
+**Week 2 behaviour.** There are no tools yet, so no `status` or `tool.*` events are sent. The reply is generated in full, checked by the output guard, then sent as **one** `message.delta` followed by `message.completed`; token-by-token streaming returns in W5 with the grounding guard. `run.escalated` is not sent until tickets exist (W6); a request for a human gets an honest reply, and the conversation stays `ACTIVE`. Every `error` event comes with a persisted fallback reply, so the conversation history has no unanswered message.
+
+**Open (W4):** `tool.started` / `tool.completed` must not expose internal tool names to customers (agent-spec AS-N04). They will carry a customer-safe label, and the internal name stays in the run detail (2.3).
 
 | Event | Data | When |
 |---|---|---|

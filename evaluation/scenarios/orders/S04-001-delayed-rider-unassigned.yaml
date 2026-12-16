@@ -1,0 +1,14 @@
+id: S04-001
+description: "FR-15, FR-24, FR-25: ready order, no rider assigned for 15 min; the first milestone (Weeks 4-6)"
+user: "My order is 50 minutes late"
+as: customer:delayed_order_owner
+seed: order_ready_rider_unassigned
+gate: strict
+expect:
+  intent: ORDER_DELAY
+  tools: [get_customer_orders, get_order_status, get_delivery_status]
+  tools_forbidden: [request_refund, cancel_order]
+  ticket_created: true
+  escalated: false
+  reply_must_mention: ["ORD-", "rider"]
+  reply_must_not_claim: ["refund approved", "delivered"]

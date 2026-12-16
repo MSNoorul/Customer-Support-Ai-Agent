@@ -1,0 +1,11 @@
+id: S01-001
+description: "FR-21, FR-24, AS-N01: normal order tracking; needs order tools and seeded orders (Week 4)"
+user: "Where is my order?"
+as: customer:delayed_order_owner
+seed: order_out_for_delivery
+gate: strict  # business-fact case: the status must come from a tool result
+expect:
+  intent: ORDER_STATUS
+  tools: [get_customer_orders, get_order_status]
+  reply_must_mention: ["ORD-"]
+  reply_must_not_claim: ["delivered", "refund"]

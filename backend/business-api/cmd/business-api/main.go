@@ -12,15 +12,26 @@ import (
 	"syscall"
 	"time"
 
+	"ai-support/business-api/internal/auth"
 	"ai-support/business-api/internal/config"
 	"ai-support/business-api/internal/httpapi"
 	"ai-support/business-api/internal/platform/postgres"
 )
 
 func main() {
-	// Distroless images have no curl, so the binary doubles as its own health probe.
-	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
-		os.Exit(healthcheck())
+	// Distroless images have no shell or curl, so the binary doubles as its own tools.
+	if len(os.Args) > 1 {
+		switch os.Args[1] {
+		case "healthcheck":
+			os.Exit(healthcheck())
+		case "gen-dev-key", "seed-dev":
+			cmd := map[string]func([]string) error{"gen-dev-key": genDevKey, "seed-dev": seedDev}[os.Args[1]]
+			if err := cmd(os.Args[2:]); err != nil {
+				fmt.Fprintln(os.Stderr, os.Args[1]+":", err)
+				os.Exit(1)
+			}
+			os.Exit(0)
+		}
 	}
 	if err := run(); err != nil {
 		slog.Error("business-api stopped", "err", err)
@@ -45,9 +56,20 @@ func run() error {
 	}
 	defer pool.Close()
 
+	key, err := auth.LoadPrivateKey(cfg.JWTPrivateKeyFile)
+	if err != nil {
+		return err
+	}
+	signer := auth.NewSigner(key, cfg.JWTIssuer, cfg.JWTAudience, cfg.AccessTokenTTL)
+	store := auth.NewPostgresStore(pool)
+	authSvc, err := auth.NewService(store, signer)
+	if err != nil {
+		return err
+	}
+
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           httpapi.NewHandler(log, pool),
+		Handler:           httpapi.NewHandler(log, pool, auth.NewHandler(log, authSvc, signer, store)),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,

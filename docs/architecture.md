@@ -109,7 +109,7 @@ flowchart TB
 | `business-api` | Users, auth tokens, orders, payments, refunds, restaurants, riders, tickets, complaints, business rules, audit log, outbox events | Conversation text, prompts, embeddings |
 | `ai-orchestrator` | Conversations, messages, agent runs, tool execution log, LangGraph checkpoints, KB documents and chunks, prompts, feedback, evaluation scores | Any business decision; any business data at rest |
 | `simulator` (W4+) | Seed data, scenario injection, event production, conversation driver | Production code paths. It uses only public APIs and webhooks |
-| Redis | Rate-limit buckets, per-conversation run lock, short-lived caches | Durable state |
+| Redis | Rate-limit buckets, short-lived caches | Durable state; run locks (Postgres, [ADR-0009](adr/0009-run-lock-in-postgres.md)) |
 | Kafka (from W6) | Domain events (`order.events`, `payment.events`, `refund.events`, `delivery.events`, `support.events`) with `.dlq` topics | Commands between services |
 
 Why one Go modular monolith rather than six services: [ADR-0001](adr/0001-go-modular-monolith-business-api.md). Why Kafka waits until Week 6: [ADR-0005](adr/0005-defer-kafka-use-transactional-outbox.md).
@@ -129,7 +129,8 @@ sequenceDiagram
     C->>O: POST /v1/conversations/{id}/messages<br/>Authorization: Bearer <token>
     O->>B: GET /.well-known/jwks.json (cached)
     O->>O: verify signature, expiry, audience
-    O->>R: rate-limit check + acquire conversation run lock
+    O->>R: rate-limit check
+    O->>O: start run: one RUNNING run per conversation (Postgres, ADR-0009)
     O->>B: GET /api/v1/orders/ORD-100234<br/>Authorization: Bearer <same token><br/>X-Agent-Run-Id, traceparent
     B->>B: ownership check (order.customer_id == sub)
     B-->>O: 200 order, or 404 if not owned
@@ -228,7 +229,7 @@ Delay reasons produced by `diagnose_delay`:
 | LLM calls per run | 4 | abort run, escalate |
 | Wall-clock per run | 30 s | send partial safe reply, escalate |
 | Identical tool call (same name and args) | 1 per run | return cached result |
-| In-flight runs per conversation | 1 (Redis lock, 45 s TTL) | `409 RUN_IN_PROGRESS` |
+| In-flight runs per conversation | 1 (partial unique index on `RUNNING` runs; stale after 45 s, [ADR-0009](adr/0009-run-lock-in-postgres.md)) | `409 RUN_IN_PROGRESS` |
 
 ## 6. Write actions, idempotency and approval
 
@@ -280,9 +281,9 @@ Staff-only documents (internal SOPs) carry `audience = 'staff'` and are filtered
 |---|---|
 | business-api timeout or `5xx` | Retry idempotent reads up to 2 times with jitter; circuit breaker opens after 50% failures over 20 calls; reply "I couldn't verify that right now" and offer handoff |
 | business-api `404` on an order | Treat as "not found for you", never as "does not exist" |
-| LLM timeout or `5xx` | One retry on a fallback model; then a template reply plus handoff (NFR-20) |
-| Malformed structured output | Validate with Pydantic; one repair attempt; then treat as low confidence and escalate |
-| Redis down | Fail closed for writes (no run lock means no run); reads of history continue from PostgreSQL |
+| LLM timeout, `5xx` or `429` | All LLM calls in a run share one 8 s deadline, so the fallback arrives within NFR-20's 10 s. No client-side retry; refusals use the provider's server-side fallback model. Then a persisted template reply plus handoff (NFR-20) |
+| Malformed structured output | Validate with Pydantic; treat as low confidence (ask a clarifying question). A repair attempt is added in W5 if the deadline allows |
+| Redis down | Rate limiting fails closed (W4); run locks and history are in PostgreSQL and unaffected |
 | Kafka down | Outbox accumulates; async resumes are delayed, not lost |
 | PostgreSQL (aisupport) down | Readiness fails; the chat endpoint returns `503`; nothing is processed without durable history |
 
@@ -325,7 +326,7 @@ Monolith first, then scale in measured stages ([ADR-0008](adr/0008-monolith-firs
 
 | Precondition | Where it is satisfied |
 |---|---|
-| Services are stateless | Run lock and rate limits in Redis; history and checkpoints in Postgres |
+| Services are stateless | Rate limits in Redis; run locks, history and checkpoints in Postgres |
 | Writes are safe to retry from any replica | Idempotency keys + DB constraints (§6) |
 | Events survive crashes | Transactional outbox (ADR-0005) |
 | Modules can be extracted | Go domain packages talk through interfaces, not each other's tables |
