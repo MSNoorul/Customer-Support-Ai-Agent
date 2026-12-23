@@ -33,7 +33,7 @@ By hand:
 | Need | Version |
 |---|---|
 | Docker Desktop | about 4 GB of memory for Docker |
-| Go | 1.25+ |
+| Go | 1.25+ (it downloads the pinned 1.26 toolchain automatically) |
 | Python | 3.12+ |
 | GitHub CLI (`gh`) | logged in |
 | pre-commit | `pip install pre-commit` |
