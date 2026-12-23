@@ -19,7 +19,7 @@ flowchart LR
 
 | Component | Stack | Owns |
 |---|---|---|
-| `business-api` | Go 1.25, `net/http`, pgx | Orders, payments, refunds, restaurants, riders, tickets, auth, all business rules |
+| `business-api` | Go 1.26, `net/http`, pgx | Orders, payments, refunds, restaurants, riders, tickets, auth, all business rules |
 | `ai-orchestrator` | Python 3.12, FastAPI, LangGraph | Conversations, agent runs, tool log, knowledge base, prompts, evals |
 | PostgreSQL 17 + pgvector | two databases, separate owners | Business data / AI data and embeddings |
 | Redis | | Rate limits, per-conversation run lock, caches |
@@ -29,7 +29,7 @@ Read [docs/architecture.md](docs/architecture.md) for the full design.
 
 ## Quick start
 
-Prerequisites: Docker Desktop (about 1 GB free for this stack), Go 1.25+, Python 3.12+.
+Prerequisites: Docker Desktop (about 1 GB free for this stack), Go 1.25+ (auto-downloads the pinned 1.26 toolchain), Python 3.12+.
 
 ```bash
 docker compose up -d --build --wait     # Postgres, Redis, migrations, both services

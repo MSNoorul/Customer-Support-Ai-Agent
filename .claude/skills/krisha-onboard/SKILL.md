@@ -33,7 +33,7 @@ Run each check and put the results in one table (`Tool | Found | Needed | OK`).
 |---|---|---|
 | Docker running | `docker info --format '{{.MemTotal}}'` | Running; ≥ 4 GB for Docker (the stack's limits fit inside ~7.4 GB) |
 | Docker Compose | `docker compose version` | v2 |
-| Go | `go version` | 1.25+ (see `backend/business-api/go.mod`) |
+| Go | `go version` | 1.25+ is enough: Go downloads the pinned toolchain (go1.26.x, see `backend/business-api/go.mod`) on first build |
 | Python | `python --version` or `python3 --version` | 3.12+ |
 | GitHub CLI | `gh --version`, `gh auth status` | Logged in (needed by krisha-pr and for issues) |
 | git identity | `git config user.name`, `git config user.email` | Set. Suggest the GitHub noreply address if they don't want their email public: every commit in a public repo shows it |
