@@ -2,6 +2,29 @@
 
 One-time steps for the maintainer, in order. Each step says whether it's a command or a click in the GitHub UI.
 
+## 0. If this machine also has a work GitHub account
+
+`gh` and git credentials are machine-wide, so a work login can end up pushing personal projects. Give this project its own identity:
+
+```bash
+# 1. A gh login used only by this project (your work login stays the default elsewhere)
+export GH_CONFIG_DIR="$HOME/.config/gh-personal"      # PowerShell: $env:GH_CONFIG_DIR = "$HOME\.config\gh-personal"
+gh auth login --hostname github.com --git-protocol https --web --scopes "admin:public_key,workflow"
+gh api user --jq .login                                # must print your PERSONAL login
+
+# 2. An SSH key only for the personal account, behind a host alias
+ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519_personal -C "<personal email>"
+gh ssh-key add ~/.ssh/id_ed25519_personal.pub --title "<machine> - personal"
+#    ~/.ssh/config:  Host github-personal / HostName github.com / User git /
+#                    IdentityFile ~/.ssh/id_ed25519_personal / IdentitiesOnly yes
+git remote add origin git@github-personal:<personal-login>/Customer-Support-Ai-Agent.git
+
+# 3. Personal commit identity for this repo only
+git config --local user.email "<personal email>"
+```
+
+Then, in `.claude/settings.local.json` (gitignored), set `{"env": {"EXPECTED_GH_USER": "<personal-login>", "GH_CONFIG_DIR": "<the gh-personal path>"}}`. The project's account guard hook then blocks every `gh` and `git push` that would run as any other account. A local `.git/hooks/pre-push` that rejects remotes outside your account adds a second lock that works outside Claude Code too.
+
 ## 1. Before going public
 
 - [ ] History has no secrets. CI's gitleaks job scans every PR; for the full history run `docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo`.
@@ -16,7 +39,7 @@ The onboarding work (CI gates, templates, skills) goes straight to `main` as the
 
 ```bash
 git checkout main && git merge --ff-only oss-onboarding
-gh repo create noorulameen544/Customer-Support-Ai-Agent --private --source . --remote origin \
+gh repo create MSNoorul/Customer-Support-Ai-Agent --private --source . --remote origin \
   --description "AI customer-support agent (Go + Python/LangGraph) for a simulated food-delivery platform. A learning project built like production."
 git push -u origin main
 scripts/github/setup-labels.sh
@@ -72,7 +95,7 @@ Then add topics so people can find it: `gh repo edit --add-topic ai-agents,langg
 
 Suggested message:
 
-> I've opened up our AI customer-support agent project: https://github.com/noorulameen544/Customer-Support-Ai-Agent
+> I've opened up our AI customer-support agent project: https://github.com/MSNoorul/Customer-Support-Ai-Agent
 > It's a learning project built like production: Go business API + Python/LangGraph agent, RAG, evals, observability, load and failure testing, all on free tiers.
 > Start with CONTRIBUTING.md. If you use Claude Code, run `/krisha-onboard`. Pick a `good first issue`, and `/krisha-pr` will help you open the PR.
 > Every PR needs screenshots of it running locally and an explanation in your own words, and it gets a review score (7/10 to merge). The point is to understand what we build, not just ship it.

@@ -11,6 +11,16 @@
             "timeout": 15
           }
         ]
+      },
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "py=python; $py -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null || py=python3; \"$py\" \"$CLAUDE_PROJECT_DIR/.claude/hooks/account_guard.py\" || { [ -z \"$EXPECTED_GH_USER\" ] || { echo 'Account guard could not run; GitHub commands blocked.' >&2; exit 2; }; }",
+            "timeout": 20
+          }
+        ]
       }
     ],
     "PostToolUse": [

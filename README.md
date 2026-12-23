@@ -131,7 +131,7 @@ Details, architecture per version and feature cards: [docs/roadmap.md](docs/road
 
 ## Contributing
 
-Contributions are welcome, and the process is designed for learning. Start with [CONTRIBUTING.md](CONTRIBUTING.md). With Claude Code, run `/krisha-onboard`, pick a [`good first issue`](https://github.com/noorulameen544/Customer-Support-Ai-Agent/labels/good%20first%20issue), and `/krisha-pr` will help you open the PR. Every PR shows the change running locally, explains it in the contributor's own words, and gets a review score; 7/10 merges.
+Contributions are welcome, and the process is designed for learning. Start with [CONTRIBUTING.md](CONTRIBUTING.md). With Claude Code, run `/krisha-onboard`, pick a [`good first issue`](https://github.com/MSNoorul/Customer-Support-Ai-Agent/labels/good%20first%20issue), and `/krisha-pr` will help you open the PR. Every PR shows the change running locally, explains it in the contributor's own words, and gets a review score; 7/10 merges.
 
 ## License
 

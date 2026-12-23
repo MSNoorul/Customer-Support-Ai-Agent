@@ -39,7 +39,7 @@ By hand:
 | pre-commit | `pip install pre-commit` |
 
 ```bash
-git clone https://github.com/noorulameen544/Customer-Support-Ai-Agent.git && cd Customer-Support-Ai-Agent
+git clone https://github.com/MSNoorul/Customer-Support-Ai-Agent.git && cd Customer-Support-Ai-Agent
 cp .env.example .env                          # fake LLM by default: no key, no cost
 pre-commit install                            # runs the CI rules on every commit
 docker compose up -d --build --wait           # Postgres, Redis, migrations, both services
@@ -58,7 +58,7 @@ Then send Krisha a message (README → *Chat with Krisha*). On Windows the orche
 
 ## 2. Pick something to work on
 
-- Start with an issue labelled [`good first issue`](https://github.com/noorulameen544/Customer-Support-Ai-Agent/labels/good%20first%20issue). Comment "I'll take this" so two people don't build the same thing.
+- Start with an issue labelled [`good first issue`](https://github.com/MSNoorul/Customer-Support-Ai-Agent/labels/good%20first%20issue). Comment "I'll take this" so two people don't build the same thing.
 - Bigger work comes from the **feature cards** in [docs/roadmap.md](docs/roadmap.md). Each card lists the requirement IDs, the concept you'll learn, and the tests to write first. Issues are labelled by version (`v0.2`, `v0.3`, …).
 - We add advanced features **one at a time**: a version starts only when the previous version's evals are green.
 - Have an idea that isn't on the roadmap? Open a Discussion first.
