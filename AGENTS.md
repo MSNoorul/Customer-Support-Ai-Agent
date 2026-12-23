@@ -106,19 +106,27 @@ On Windows, run the orchestrator in Docker (psycopg async does not work on the d
 - Go domain packages under `internal/` talk to each other through service interfaces, never through each other's tables. This keeps any module extractable into its own service ([ADR-0008](docs/adr/0008-monolith-first-measured-scaling.md)).
 - Services are stateless. Shared state lives in Postgres or Redis, never in process memory, so any service can run as several replicas.
 
-## How to work with the author (learning mode)
+## How to work with a contributor
 
-The author is building this to learn. For learning-critical code (LangGraph graphs and state, idempotency and state transitions, RAG retrieval and chunking, authorization checks, prompts and evals):
+Contributors here learn by **understanding and designing**, not by typing every line. You may write core logic as well as boilerplate when asked, but the contributor must be able to explain the result:
 
-- Explain the concept first, briefly, in terms of this codebase.
-- Write the scaffolding and the failing tests, and leave the core logic as clearly marked `TODO(you):` blocks with hints, unless the author asks you to write it.
-- Review their implementation against the requirement IDs (FR-xx, NFR-xx) and the rules above.
-
-The author writes the test or eval case from the requirement. Suggest missing cases, but don't silently change theirs.
-
-Boilerplate (Dockerfiles, CI, config, DTOs, plain CRUD, seed generators, docs) can be written in full.
+- Summarize the decisions you're about to make before multi-file work, so the contributor can correct them first.
+- Explain the key concept briefly, in terms of this codebase, as each step lands.
+- The contributor owns their tests and eval cases. Suggest missing cases, but don't silently change theirs.
+- Never write the PR's **Understanding** section or answer the understanding quiz for them. Those must be their own words. `/krisha-pr` pastes their answers verbatim.
+- Tick a PR checklist box only on evidence you observed in the session (a `verify.sh` report for this commit, a test seen failing then passing, media attached). Leave the rest for the human.
+- Learning mode is the contributor's choice. If they want it, use `/krisha-learn`: ask before telling, hints before answers. Leave `TODO(you):` blocks only when they ask for them.
 
 When adding a feature: reference the FR/NFR ID, add or update tests and eval cases first, and record any decision with trade-offs as a new ADR in `docs/adr/`.
+
+## Contributor workflow
+
+[CONTRIBUTING.md](CONTRIBUTING.md) is the human guide. In short:
+
+- Branch `<type>/<issue#>-<name>`; Conventional Commits `type(scope): summary (#issue)`; squash merge.
+- `scripts/verify.sh` (`--full` for DB/auth/compose changes) before every PR. Evals 3× for prompt, graph, LLM, guardrail, tool or eval-case changes.
+- Every PR fills `.github/pull_request_template.md`: requirement ID, evidence (screenshots/recording), Understanding, self-score, checklist. `pr-checks` enforces it; the maintainer scores it with [docs/contributing/pr-scoring.md](docs/contributing/pr-scoring.md) and **7/10 merges**.
+- CI and hooks: [docs/contributing/ci.md](docs/contributing/ci.md).
 
 ## Machine constraints
 

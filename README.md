@@ -60,7 +60,7 @@ curl -N -X POST localhost:8000/v1/conversations/$CONV/messages -H "Authorization
   -H 'content-type: application/json' -d '{"content":"Hello!","clientMessageId":"demo-0001"}'
 ```
 
-The stack uses a deterministic fake LLM by default (no key, no cost). For real replies, set `LLM_PROVIDER=anthropic` and `ANTHROPIC_API_KEY` in `.env`, then `docker compose up -d`.
+The stack uses a deterministic fake LLM by default (no key, no cost). For real replies, uncomment the Gemini lines in `.env` (free key, [ADR-0010](docs/adr/0010-gemini-as-eval-stand-in.md)), or set `LLM_PROVIDER=anthropic` and `ANTHROPIC_API_KEY`, then `docker compose up -d`.
 
 ### Running tests
 
@@ -83,12 +83,15 @@ python -m venv .venv && .venv/Scripts/pip install -e ".[dev]"
 backend/business-api/      Go service: cmd/, internal/<domain>/, migrations/
 ai-orchestrator/           Python service: app/, migrations/, tests/
 contracts/                 OpenAPI specs (source of truth for business-api)
-docs/                      requirements, architecture, database, API contracts, security, ADRs
+evaluation/                Eval runner and scenario cases (real LLM, 3 runs per case)
+docs/                      requirements, architecture, roadmap, hosting, simulation, operations, ADRs
 infrastructure/database/   Postgres init (databases, roles, extensions)
-.github/workflows/         CI: Go, Python, full-stack boot
+scripts/                   verify.sh (local pre-PR check), CI gate scripts
+.github/                   CI, PR checks, nightly evals, PR/issue templates
+.claude/                   krisha-* skills and hooks for Claude Code
 ```
 
-Folders for `frontend/`, `simulator/`, `evaluation/` and `knowledge-base/` arrive in the weeks that need them.
+Folders for `frontend/`, `simulator/` and `knowledge-base/` arrive in the versions that need them ([roadmap](docs/roadmap.md)).
 
 ## Documentation
 
@@ -101,19 +104,35 @@ Folders for `frontend/`, `simulator/`, `evaluation/` and `knowledge-base/` arriv
 | [docs/api-contracts.md](docs/api-contracts.md) | Conventions, error codes, orchestrator API and SSE events, tool registry, domain events |
 | [contracts/business-api.openapi.yaml](contracts/business-api.openapi.yaml) | Business API contract |
 | [docs/security.md](docs/security.md) | Trust boundaries, threat → control → test matrix, PII handling |
-| [docs/adr/](docs/adr/) | Architecture decisions 0001–0008 |
+| [docs/adr/](docs/adr/) | Architecture decisions 0001–0010 |
+| [docs/roadmap.md](docs/roadmap.md) | Goals, modules, version ladder v0.1 → v2.1 with architecture per version, feature cards |
+| [docs/hosting.md](docs/hosting.md) | Hosting options by stage and cost: local, free tier, ≤ $10/month |
+| [docs/simulation.md](docs/simulation.md) | Simulating production: seeded states, synthetic customers, event chaos, fault injection |
+| [docs/load-testing.md](docs/load-testing.md) | k6 load tests per scaling stage and how to record results |
+| [docs/operations/](docs/operations/) | SLOs, alerts, runbooks, incident and postmortem templates, game days |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | How to contribute: setup, workflow, verification, PR evidence, scoring, skills |
+| [docs/contributing/](docs/contributing/) | CI checks, PR scoring rubric, reviewing PRs, maintainer setup |
 
 ## Roadmap
 
-| Week | Milestone | Status |
-|---|---|---|
-| 1 | Requirements, architecture, schema, contracts, runnable skeleton, CI | ✅ Done |
-| 2 | Basic chatbot: Claude integration, conversation history, streaming, structured output | ⏳ Next |
-| 3 | RAG: ingestion, chunking, embeddings, hybrid search, citations | |
-| 4 | Business endpoints + agent tools (contract-first), auth, seed data | |
-| 5 | LangGraph workflows: delayed-order investigation, checkpointing, limits | |
-| 6 | Actions: tickets, cancellation, refunds, idempotency, approvals, outbox + Kafka | |
-| 7 | Customer chat and operations dashboard | |
-| 8 | Tests and AI evaluation suite (200 cases), security suite, load tests | |
-| 9 | Observability (OpenTelemetry, Langfuse, Grafana) and free-tier deployment | |
-| 10 | Production simulation, failure drills, optimization, demo | |
+| Version | Weeks | Milestone | Status |
+|---|---|---|---|
+| v0.1 | 1–2 | Requirements, architecture, runnable skeleton, CI; chatbot, auth, streaming, eval harness | ✅ Done |
+| v0.2 | 3 | RAG: ingestion, chunking, embeddings, hybrid search, citations | ⏳ Next |
+| v0.3 | 4 | Business endpoints + agent tools (contract-first), seed data | |
+| v0.4 | 5 | LangGraph workflows: delayed-order investigation, checkpointing, limits | |
+| v0.5 | 6 | Actions: tickets, cancellation, refunds, idempotency, approvals, outbox + Kafka | |
+| v0.6 | 7 | Customer chat and operations dashboard | |
+| v1.0 | 8–9 | 200-case eval suite, security suite, load baseline, observability, free-tier public demo | |
+| v1.1 | 10 | Production simulation, failure drills, horizontal scaling | |
+| v2.0+ | later | Extract refund-service (saga), autoscaling on k3d | |
+
+Details, architecture per version and feature cards: [docs/roadmap.md](docs/roadmap.md).
+
+## Contributing
+
+Contributions are welcome, and the process is designed for learning. Start with [CONTRIBUTING.md](CONTRIBUTING.md). With Claude Code, run `/krisha-onboard`, pick a [`good first issue`](https://github.com/noorulameen544/Customer-Support-Ai-Agent/labels/good%20first%20issue), and `/krisha-pr` will help you open the PR. Every PR shows the change running locally, explains it in the contributor's own words, and gets a review score; 7/10 merges.
+
+## License
+
+[MIT](LICENSE)

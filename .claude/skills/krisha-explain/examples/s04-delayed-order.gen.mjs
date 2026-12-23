@@ -1,4 +1,4 @@
-// Generates the design-mode example spec for agent-explain:
+// Generates the design-mode example spec for krisha-explain:
 // "My order is 50 minutes late" → delayed-order graph → reply + ticket.
 //   node gen-s04.mjs <out.json>
 import fs from 'node:fs';

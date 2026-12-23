@@ -1,0 +1,6 @@
+# Lint config for repo-level Python (scripts/ci, .claude/hooks). Each service keeps its own in pyproject.toml.
+line-length = 120
+target-version = "py312"
+
+[lint]
+select = ["E", "F", "I", "B", "UP"]

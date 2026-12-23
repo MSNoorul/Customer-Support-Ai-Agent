@@ -1,7 +1,7 @@
 ---
-name: agent-explain
+name: krisha-explain
 description: >-
-  Explain the low-level design of one flow in the AI Customer Support Agent — agentic (chat message → LangGraph nodes → LLM calls → tools → business-api → reply) or plain (a Go endpoint, a repository, an outbox event) — as one local page you step through like a debugger. Views: Flow (sequence with sample data on every hop), Graph (the LangGraph state machine with this run's path in bold), Walkthrough (Prev/Next over every execution point: the agent state after each node, the LLM call in and out, each tool call with the user's token, the run budget, trust badges, the other paths the run could take, the full file with this path coloured), Files (every file on the path, section by section) and LLD (how nodes, tools, operations and tables relate). Works from the code, or from the design docs while the code doesn't exist yet (design mode). Use for "explain / walk me through how X works", "the LLD of the delay agent", "step through what the agent does when…", "how does the graph decide…". NOT for designing a change (see system-design) or a branch's diff (see session-walkthrough).
+  Explain the low-level design of one flow in the AI Customer Support Agent — agentic (chat message → LangGraph nodes → LLM calls → tools → business-api → reply) or plain (a Go endpoint, a repository, an outbox event) — as one local page you step through like a debugger. Views: Flow, Graph (the LangGraph state machine with this run's path in bold), Walkthrough (Prev/Next over every execution point: agent state, LLM call in/out, tool calls with the user's token, run budget, trust badges), Files and LLD. Works from the code, or from the design docs when the code doesn't exist yet (design mode). Use for "explain / walk me through how X works", "the LLD of the delay agent", "how does the graph decide…". NOT for designing a change (see krisha-system-design) or a branch's diff (see krisha-walkthrough).
 argument-hint: '<flow, from → to, e.g. "My order is 50 minutes late → reply + ticket" or "POST /orders/{ref}/refund-requests → PENDING_APPROVAL">'
 ---
 
@@ -21,7 +21,7 @@ answer, and every reference and claim is checked against the repo at build
 time.
 
 ```
-/agent-explain "<flow, from → to>"
+/krisha-explain "<flow, from → to>"
   ├─ 0 basis    code exists for this flow? → code mode, else design mode
   ├─ 1 read     follow the request hop by hop; for each graph node: state in/out, LLM?, tools?, edges
   ├─ 2 spec     flow · agent.graph · steps · files · lld · coverage · findings · glossary
@@ -190,7 +190,7 @@ missing eval `status: "not written yet"`.
 ## 3. Build: verified without running anything
 
 ```bash
-SK=.claude/skills/agent-explain
+SK=.claude/skills/krisha-explain
 node $SK/build.mjs "$STAGE/explain-<slug>.spec.json" "$STAGE/explain-<slug>.html"
 ```
 

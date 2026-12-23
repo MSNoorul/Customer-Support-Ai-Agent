@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/noorulameen544/Customer-Support-Ai-Agent/security/advisories/new
+    about: Report privately. Never open a public issue for a security bug (SECURITY.md).
+  - name: Question or idea
+    url: https://github.com/noorulameen544/Customer-Support-Ai-Agent/discussions
+    about: Ask in Discussions before opening an issue.

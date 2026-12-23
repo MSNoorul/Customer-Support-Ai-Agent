@@ -1,0 +1,42 @@
+name: Bug
+description: Something is wrong in the API, the agent's behaviour, or the tooling
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Security bug (another customer's data, auth bypass, prompt injection that crosses a rule)? **Stop** and report it privately instead: see SECURITY.md.
+        Tip: `/krisha-bug-fix` in Claude Code turns this into a failing test first.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce on the local stack
+      description: Identity from evaluation/identities.yaml, the message you sent, or the request. Mask tokens.
+      placeholder: |
+        1. docker compose up -d --build --wait && docker compose --profile dev run --rm seed-dev
+        2. Log in as eval.delayed@example.test
+        3. Send "My order is 50 minutes late"
+        4. Krisha says ...
+    validations:
+      required: true
+  - type: input
+    id: requirement
+    attributes:
+      label: Requirement or rule broken
+      description: FR/NFR/Sxx, an AGENTS.md rule, or a release blocker (requirements §8).
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Logs, screenshots, eval report
+      description: No tokens, passwords or real personal data.
+  - type: input
+    id: commit
+    attributes:
+      label: Commit / version
+      placeholder: "git rev-parse --short HEAD"

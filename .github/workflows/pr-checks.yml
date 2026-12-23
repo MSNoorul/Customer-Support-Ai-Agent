@@ -1,0 +1,71 @@
+name: pr-checks
+
+# Checks the PR *description* (docs/contributing/reviewing-prs.md). Separate from ci.yml so
+# that editing the description or adding a label re-runs these in seconds, not the whole build.
+#
+# Security:
+# - Runs on `pull_request` (never `pull_request_target`): fork PRs get a read-only token, no secrets.
+# - The gate script is checked out from the BASE commit, not the PR, so a PR can't weaken its own gate.
+#   (A PR that changes scripts/ci/check_pr.py is therefore checked by the old version until merged.)
+# - The PR body is untrusted: it reaches the script only through env vars, never interpolated into `run:`.
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review, labeled, unlabeled]
+  pull_request_review:
+    types: [submitted, dismissed]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: pr-checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  pr-description:
+    name: pr-description
+    # Requirement ID, evidence, Understanding, checklist, self-score, evals, rule-11 labels.
+    if: github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python scripts/ci/check_pr.py
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+
+  review-score:
+    name: review-score
+    # Passes once a maintainer has scored the PR (label score/N, N >= 7) AND approved the
+    # current head commit, so a score never outlives new pushes. Red until then by design:
+    # it is the "waiting for review" signal. See docs/contributing/pr-scoring.md.
+    if: github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python scripts/ci/check_pr.py --score
+        env:
+          PR_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          REPO_OWNER: ${{ github.repository_owner }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}

@@ -1,0 +1,42 @@
+name: Feature (roadmap work)
+description: A capability from docs/roadmap.md or docs/requirements.md
+labels: [feature]
+body:
+  - type: markdown
+    attributes:
+      value: "Tip: `/krisha-new-task` in Claude Code drafts this issue for you from a requirement ID."
+  - type: input
+    id: requirement
+    attributes:
+      label: Requirement IDs
+      description: FR-xx / NFR-xx / Sxx from docs/requirements.md, and the roadmap feature card if any.
+      placeholder: "FR-12, S04 · roadmap card F3"
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem / goal
+      description: What a customer, agent or operator can't do today, and why it matters.
+    validations:
+      required: true
+  - type: textarea
+    id: approach
+    attributes:
+      label: Proposed approach
+      description: Short. Non-trivial work gets a /krisha-system-design review before code.
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      value: |
+        - [ ] ...
+        - [ ] The test or eval case for each criterion was seen failing first
+        - [ ] Evals pass 3/3 if agent behaviour changed
+    validations:
+      required: true
+  - type: dropdown
+    id: size
+    attributes:
+      label: Size
+      options: ["S (a day)", "M (2–4 days)", "L (a week, consider splitting)"]

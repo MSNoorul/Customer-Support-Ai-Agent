@@ -1,0 +1,99 @@
+name: nightly
+
+# Runs on main every night, and by hand (Actions → nightly → Run workflow).
+# - full CI (reuses ci.yml)
+# - dependency audits of everything already in the tree (PRs only check what they add)
+# - real-LLM evals on Gemini's free tier, 3 runs per case (ADR-0010)
+# Scheduled-run failures email the repo owner. Secrets live only here, never in PR workflows.
+
+on:
+  schedule:
+    - cron: "30 20 * * *" # 02:00 IST
+  workflow_dispatch:
+    inputs:
+      eval_filter:
+        description: "Run only eval cases whose id contains this (empty = all)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+jobs:
+  full-ci:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+      pull-requests: read
+
+  audit:
+    name: Dependency audit (govulncheck, pip-audit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: backend/business-api/go.mod
+          cache-dependency-path: backend/business-api/go.sum
+      - name: govulncheck
+        working-directory: backend/business-api
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: pip-audit
+        run: |
+          pip install pip-audit
+          for svc in ai-orchestrator evaluation; do
+            python -m venv "/tmp/$svc" && "/tmp/$svc/bin/pip" install -q "./$svc"
+            pip-audit --path "$(/tmp/$svc/bin/python -c 'import site; print(site.getsitepackages()[0])')"
+          done
+
+  evals:
+    name: Evals on Gemini (3 runs per case)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      HAS_KEY: ${{ secrets.GEMINI_API_KEY != '' }}
+    steps:
+      - name: skip without a key
+        if: env.HAS_KEY != 'true'
+        run: echo "::notice::GEMINI_API_KEY secret not set; real-LLM evals skipped."
+      - uses: actions/checkout@v7
+        if: env.HAS_KEY == 'true'
+      - uses: actions/setup-python@v7
+        if: env.HAS_KEY == 'true'
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: evaluation/pyproject.toml
+      - name: start the stack on Gemini
+        if: env.HAS_KEY == 'true'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          LLM_PROVIDER: gemini
+          ROUTER_MODEL: gemini-3.5-flash-lite
+          REPLY_MODEL: gemini-3.8-flash
+        run: |
+          docker compose up -d --build --wait --wait-timeout 300
+          docker compose --profile dev run --rm seed-dev
+      - name: run evals
+        if: env.HAS_KEY == 'true'
+        working-directory: evaluation
+        env:
+          FILTER: ${{ inputs.eval_filter }}
+        run: |
+          pip install -e .
+          python -m runner --runs 3 --filter "$FILTER"
+      - uses: actions/upload-artifact@v7
+        if: always() && env.HAS_KEY == 'true'
+        with:
+          name: eval-report
+          path: evaluation/reports/
+          if-no-files-found: ignore
+      - if: always() && env.HAS_KEY == 'true'
+        run: docker compose down -v

@@ -28,8 +28,13 @@ dist/
 .DS_Store
 Thumbs.db
 
-# Design drafts from /system-design (kept local; promote decisions to docs/adr/)
+# Design drafts from /krisha-system-design (kept local; promote decisions to docs/adr/)
 docs/design/
 
 # Eval run reports (evaluation/runner)
 evaluation/reports/
+
+# Contributor workflow (scripts/verify.sh, Claude Code)
+.verify-report.md
+.claude/settings.local.json
+.claude/worktrees/

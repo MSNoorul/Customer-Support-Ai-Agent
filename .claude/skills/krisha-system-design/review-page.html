@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<!--
+  system-design review page.
+
+  Copy to the session scratchpad as system-design-<slug>.html, then replace ONLY
+  the JSON inside <script id="design">. The page renders four tabs from it:
+  Architecture, API, Database, Review. Never edit the renderer per design, never
+  commit the copy, never publish it. The JSON below is a schema example: every
+  key it shows is one the renderer reads. Omit a key and its block disappears.
+
+  Colours are neutral tokens on :root; a profile may swap them for its own. Diagrams are
+  Mermaid 11 with the ELK layout; the same Mermaid source goes in the .md doc,
+  where GitHub renders it too.
+-->
+<html lang="en" style="color-scheme: light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>System design</title>
+<style>
+  :root {
+    --bg: oklch(0.985 0.003 70); --fg: oklch(0.15 0.01 50); --card: oklch(1 0 0);
+    --muted: oklch(0.94 0.005 60); --border: oklch(0.90 0.008 60); --primary: oklch(0.58 0.12 55);
+    --p1: oklch(0.52 0.24 25); --p2: oklch(0.60 0.20 55); --p3: oklch(0.55 0.15 85);
+    --ok: oklch(0.55 0.14 150); --info: oklch(0.55 0.12 250);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 Inter, system-ui, sans-serif; }
+  main { max-width: 1280px; margin: 0 auto; padding: 20px 24px 60px; }
+  a { color: var(--primary); }
+  h1 { font-size: 22px; margin: 0; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--primary); margin: 22px 0 8px; }
+  h3 { font-size: 14px; margin: 0 0 6px; }
+  .dim { color: color-mix(in oklch, var(--fg) 62%, transparent); font-size: 13px; }
+  .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+  .pick { border-left: 4px solid var(--primary); }
+  .badge, .pill { display: inline-block; border-radius: 999px; font-size: 11px; font-weight: 700; padding: 1px 9px; border: 1px solid currentColor; white-space: nowrap; }
+  .pill { border-radius: 5px; min-width: 52px; text-align: center; }
+  .NEW, .pass, .CONFIRMED-ok, .ready { color: var(--ok); }
+  .MODIFY, .MOD, .warn, .conditions, .PLAUSIBLE { color: var(--p2); }
+  .DELETE, .fail, .high, .blocker, .not-ready, .CONFIRMED { color: var(--p1); }
+  .medium { color: var(--p2); } .low, .na, .UNCHANGED { color: var(--p3); }
+  .GET { color: var(--ok); } .POST, .RPC { color: var(--info); } .PUT, .PATCH { color: var(--p2); }
+  .EVENT, .WORKER, .WATCH { color: var(--primary); }
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin: 18px 0 0; position: sticky; top: 0; background: var(--bg); z-index: 5; }
+  .tab { padding: 10px 16px; cursor: pointer; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; border-bottom: 3px solid transparent; }
+  .tab[aria-selected=true] { border-color: var(--primary); color: var(--primary); }
+  .tab .n { font-weight: 400; opacity: .7; margin-left: 4px; }
+  section[role=tabpanel] { display: none; padding-top: 6px; }
+  section[role=tabpanel].on { display: block; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 12px 0; }
+  .chip { border: 1px solid var(--border); background: var(--card); color: inherit; border-radius: 999px; padding: 3px 12px; cursor: pointer; font: inherit; font-size: 12px; }
+  .chip.on { background: var(--primary); color: var(--bg); border-color: var(--primary); }
+  input[type=search] { border: 1px solid var(--border); background: var(--card); color: inherit; border-radius: 8px; padding: 5px 10px; font: inherit; min-width: 260px; }
+  details { background: var(--card); border: 1px solid var(--border); border-radius: 10px; margin: 8px 0; }
+  details > summary { cursor: pointer; padding: 10px 14px; list-style: none; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  details > summary::-webkit-details-marker { display: none; }
+  details[open] > summary { border-bottom: 1px solid var(--border); }
+  details > .body { padding: 12px 14px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 4px 0 8px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { background: var(--muted); font-weight: 600; }
+  code, pre { font: 12px/1.45 "JetBrains Mono", ui-monospace, monospace; }
+  code { background: var(--muted); padding: 1px 4px; border-radius: 4px; }
+  pre { background: var(--muted); padding: 10px; border-radius: 8px; overflow: auto; margin: 4px 0 8px; }
+  pre.flowtext { line-height: 1.6; font-size: 12.5px; margin: 0; }
+  details.sub { background: var(--bg); margin: 10px 0; }
+  details.sub > summary::before { content: "▸"; color: var(--primary); }
+  details.sub[open] > summary::before { content: "▾"; }
+  pre.flowtext .badge { font-size: 10px; padding: 0 6px; }
+  .diagram { position: relative; }
+  .diagram .mermaid { overflow: auto; text-align: center; min-height: 60px; }
+  .diagram .tools { position: absolute; top: 10px; right: 10px; display: flex; gap: 6px; }
+  .btn { border: 1px solid var(--border); background: var(--card); color: inherit; border-radius: 6px; padding: 2px 9px; cursor: pointer; font-size: 12px; }
+  .modal { position: fixed; inset: 0; background: var(--bg); z-index: 50; display: none; padding: 16px; }
+  .modal.on { display: block; } .modal .mermaid { height: calc(100vh - 60px); overflow: auto; }
+  .kv { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; font-size: 13px; }
+  .kv dt { color: color-mix(in oklch, var(--fg) 62%, transparent); } .kv dd { margin: 0; }
+  .score { font-size: 22px; font-weight: 700; }
+  .banner { padding: 12px 16px; border-radius: 10px; border: 2px solid currentColor; font-weight: 600; margin: 12px 0; }
+  .banner span { color: var(--fg); font-weight: 400; }
+  .hidden { display: none !important; }
+  .switchbar { display: flex; align-items: center; gap: 14px; padding: 12px 28px; background: var(--card); border-bottom: 1px solid var(--border); }
+  .switch { display: inline-flex; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+  .switch button { border: 0; background: var(--card); color: inherit; padding: 8px 18px; font: inherit; font-weight: 600; cursor: pointer; }
+  .switch button.on { background: var(--primary); color: var(--card); }
+  .uiframe { display: block; width: 100%; height: calc(100vh - 60px); border: 0; }
+  details.risk.is-blocker { border-left: 4px solid var(--p1); }
+  .q { margin: 0 0 12px; } .q p { margin: 2px 0; } .q ol, .q ul { margin: 2px 0; padding-left: 20px; }
+  .ql { font-weight: 700; margin-bottom: 2px; }
+  .condition { margin-top: 10px; padding: 8px 12px; border-radius: 8px; background: color-mix(in oklch, var(--p1) 10%, var(--card)); color: var(--p1); font-weight: 600; }
+</style>
+</head>
+<body>
+<main id="app"></main>
+<div class="modal" id="modal"><div class="row"><b id="modal-title"></b><button class="btn" id="modal-close">Close (Esc)</button></div><div class="mermaid" id="modal-body"></div></div>
+
+<script type="application/json" id="design">
+{
+  "meta": {
+    "title": "EXAMPLE — replace this whole JSON",
+    "status": "IN_REVIEW",
+    "version": 1,
+    "issue": 0,
+    "types": ["bug", "api"],
+    "tier": "full",
+    "risk_flags": ["rider sessions"],
+    "doc": "docs/system-design/2026-01-01-example.md",
+    "repo_root": "/path/to/repo",
+    "author": "name",
+    "generated_ist": "2026-01-01 10:00 IST",
+    "ui": { "src": "", "summary": "4 screens · 17 states · light and dark: use the mockup's own toolbar" }
+  },
+  "decision": {
+    "problem": "One or two sentences: what is wrong or missing, and who it hurts.",
+    "root_cause": { "text": "Mechanism in one sentence.", "ref": "services/rider/x.go:42", "label": "code-read" },
+    "pick": "The chosen approach, one line.",
+    "why": "Why it wins, one sentence.",
+    "rejected": [{ "option": "B — poll from the app", "why": "doubles RPC load at peak" }],
+    "decide": [{ "q": "Question that changes the build?", "recommend": "Recommended answer" }]
+  },
+  "architecture": {
+    "diagrams": [
+      { "title": "System context — after the change", "kind": "context",
+        "mermaid": "---\nconfig:\n  layout: elk\n---\nflowchart LR\n  subgraph Apps\n    R[rider app]\n  end\n  subgraph Edge\n    C[edge: forward auth]\n  end\n  subgraph Services\n    RS[rider svc]:::mod\n    DS[dispatch svc]\n  end\n  subgraph Postgres\n    T[(rider.riders)]:::mod\n    E[(core.events)]\n  end\n  R -->|Connect| C --> RS\n  RS --> T\n  RS -->|rider.went_offline| E\n  E -.->|Watch| DS\n  classDef new stroke:#2a9d5c,stroke-width:3px\n  classDef mod stroke:#d9822b,stroke-width:3px" },
+      { "title": "Request flow", "kind": "sequence",
+        "mermaid": "sequenceDiagram\n  participant A as rider app\n  participant S as rider svc\n  participant E as core.events\n  A->>S: Heartbeat (RPC, via the edge)\n  S->>S: update rider.riders.last_seen_at\n  S->>E: emit (same tx)" }
+    ],
+    "components": [
+      { "name": "rider svc", "kind": "service", "change": "MODIFY", "what": "heartbeat grace window" }
+    ],
+    "events": [
+      { "name": "rider.went_offline", "change": "UNCHANGED", "producer": "rider", "consumers": ["dispatch", "notification"], "idempotency_key": "rider_id + session_id" }
+    ],
+    "third_party": [
+      { "name": "Maps distance matrix", "purpose": "road distance for batching", "call": "pkg/maps", "timeout": "3s",
+        "retry": "3 attempts, exponential backoff 200ms x2, full jitter", "circuit_breaker": "shared breaker: open after 5 failures, 30s cooldown",
+        "idempotency": "n/a (read)", "rate_limit": "per-provider monthly quota", "pool": "http.Client MaxIdleConnsPerHost=16", "fallback": "straight-line x1.64", "cost": "paid per element", "evidence": "pkg/maps/client.go:1" }
+    ],
+    "patterns": [
+      { "name": "Idempotent consumer", "where": "dispatch Watch evt:rider.went_offline", "why": "events are at-least-once", "evidence": "services/dispatch/main.go:1" }
+    ],
+    "config": [
+      { "key": "rider-heartbeat-grace-seconds", "kind": "config", "default": "90", "projects": "dev, staging, prod", "reload": "restart" }
+    ],
+    "agents": [
+      { "name": "ops autopilot", "framework": "Agent Kit on Mastra", "model": "<model id>", "trigger": "rider.went_offline spike",
+        "prompt": "agents/ops.yaml:1", "memory": "none (stateless run)", "tools": ["get_rider_status", "page_ops (write, human confirms)"],
+        "guardrails": "tools take ids only; writes need ops confirmation; output never shown to riders",
+        "evals": "10 recorded incidents replayed; pass = right rider list", "cost": "~4k tokens/run, ~$0.002", "latency": "p95 < 8s",
+        "mastra": "uses Mastra workflows; no custom loop" }
+    ],
+    "notes": ["Anything a reviewer needs that does not fit above."]
+  },
+  "apis": [
+    { "method": "RPC", "name": "app.v1.RiderService/Heartbeat", "service": "rider", "change": "MODIFY",
+      "summary": "Accepts app_state so the backend can tell background from dead.",
+      "auth": "rider JWT checked at the edge; identity headers", "edge": "edge/routes.conf:1",
+      "request": "message HeartbeatRequest {\n  AppState app_state = 4; // NEW\n}",
+      "response": "message HeartbeatResponse {}",
+      "errors": [{ "code": "unauthenticated", "when": "no X-Auth-Tenant" }],
+      "flow": [
+        { "layer": "app", "step": "Rider app sends Heartbeat with app_state", "ref": "apps/rider/src/lib/heartbeat.ts:30", "change": "MODIFY",
+          "detail": ["every 30s, also on AppState change", "offline queue: last beat only, no replay storm"] },
+        { "layer": "edge", "via": "Connect / HTTPS", "step": "Edge forward auth validates the JWT", "ref": "edge/routes.conf:1" },
+        { "layer": "rider svc", "via": "X-Auth-* headers", "step": "Handler reads tenant via authheaders.TenantID", "ref": "services/rider/heartbeat.go:20" },
+        { "layer": "redis", "via": "go-redis, pool 32", "step": "SET rider:{id}:hb  EX 90", "ref": "services/rider/heartbeat.go:31", "change": "NEW",
+          "detail": ["hot path: no Postgres write per beat", "timeout 50ms; on error log + continue (Postgres is the fallback)"] },
+        { "layer": "rider svc", "step": "One tx: app_state change only → riders + recordTransition + emit", "ref": "services/rider/heartbeat.go:40", "change": "MODIFY",
+          "detail": ["pgx pool from the SDK; tx < 5ms", "idempotent: same state twice = no-op"] },
+        { "layer": "dispatch svc", "via": "core.events → Watch", "async": true, "step": "Drop rider from the candidate set", "ref": "services/dispatch/main.go:1" },
+        { "layer": "Maps API", "via": "worker job, SKIP LOCKED", "async": true, "step": "Re-score open offers (distance matrix)", "ref": "pkg/maps/client.go:1",
+          "detail": ["svc.Worker Concurrency(4) — 4 goroutines", "timeout 3s · 3 attempts · exp backoff 200ms ×2 + jitter", "breaker: open after 5 fails / 30s", "http.Client MaxIdleConnsPerHost 16"] }
+      ],
+      "files": [
+        { "path": "proto/app/v1/rider_service.proto", "action": "MODIFY", "lines": "120-128", "what": "field 4" },
+        { "path": "services/rider/heartbeat.go", "action": "MODIFY", "lines": "20-60", "what": "store app_state" }
+      ],
+      "migrations": ["services/rider/migrations/0099_app_state.up.sql"],
+      "events": [], "old_clients": "field absent → treated as FOREGROUND", "tests": ["TestHeartbeat_BackgroundKeepsOnline"],
+      "sequence": "" },
+    { "method": "TOOL", "name": "get_rider_status", "service": "operations", "change": "NEW",
+      "summary": "Agent reads one rider's online state and last heartbeat.",
+      "tool": { "mode": "read", "served_at": "/mcp/ops (internal listener only)", "confirm": "none (read)",
+        "visible_to": "ops agent", "tenant": "org_id from the executor context, never from the model" },
+      "request": "{ rider_id: string }", "response": "{ online: bool, app_state: string, last_seen_at: string }",
+      "flow": [
+        { "layer": "agent", "step": "Ops agent picks the tool", "ref": "agents/ops.yaml:1" },
+        { "layer": "operations", "step": "MCP handler checks scope, reads rider.riders", "ref": "services/operations/mcp_ops.go:1", "change": "NEW" }
+      ],
+      "tests": ["TestMCP_GetRiderStatus_TenantScoped"] }
+  ],
+  "sections": [
+    { "tab": "architecture", "title": "Rollout per stack", "kind": "table", "columns": ["Stack", "Step", "Flag"],
+      "rows": [["dev01", "deploy rider, then app OTA", "on"], ["prod01", "after 2 days on staging01", "off → on"]] }
+  ],
+  "database": {
+    "er": "erDiagram\n  RIDERS ||--o{ RIDER_SESSIONS : has\n  RIDERS {\n    text id PK\n    text org_id\n    text app_state \"NEW\"\n  }\n  RIDER_SESSIONS {\n    text id PK\n    text rider_id FK\n  }",
+    "tables": [
+      { "name": "rider.riders", "owner": "rider", "change": "MODIFY", "rows_today": "~4,800 on prod01 (observed)",
+        "columns": [
+          { "name": "app_state", "type": "text", "null": "NOT NULL", "default": "'FOREGROUND'", "change": "NEW", "note": "CHECK IN ('FOREGROUND','BACKGROUND')" }
+        ],
+        "indexes": [{ "def": "(org_id, app_state, last_seen_at)", "change": "NEW", "serves": "offline sweep query" }],
+        "relations": [{ "def": "rider_sessions.rider_id → riders.id", "change": "UNCHANGED" }],
+        "migration": { "file": "services/rider/migrations/0099_app_state.up.sql", "backfill": "DEFAULT fills existing rows", "down": "0099_app_state.down.sql", "lock": "ADD COLUMN with constant default: metadata-only" } }
+    ]
+  },
+  "review": {
+    "verdict": "conditions",
+    "verdict_text": "Approve once Q1 is answered; one migration risk is mitigated in the design.",
+    "scores": [
+      { "dim": "Scalability", "score": "4/5", "why": "one indexed update per heartbeat; 4,800 riders x 1/30s = 160 writes/s" },
+      { "dim": "Extensibility", "score": "4/5", "why": "app_state enum takes new states without a migration" },
+      { "dim": "Reliability", "score": "3/5", "why": "sweep depends on worker liveness" },
+      { "dim": "Security", "score": "5/5", "why": "no new surface" },
+      { "dim": "Operability", "score": "3/5", "why": "no metric for false offlines yet" }
+    ],
+    "prod_risks": [
+      { "id": "R1", "severity": "high", "title": "Old rider app builds look dead in the background", "verdict": "CONFIRMED", "in_design": true,
+        "blocker": true, "condition": "Approval blocker until the old-build test passes.",
+        "problem": "Only the new app sends app_state. Older builds keep sending heartbeats without it, so the backend cannot tell 'in the background' from 'gone'.",
+        "example": ["A rider on last month's build accepts an order.", "They switch to Google Maps to navigate; the app goes to the background.", "Heartbeats slow down and carry no app_state.", "The offline sweep marks them offline after 90 seconds."],
+        "impact": ["The rider is dropped mid-delivery and their order is re-offered to someone else.", "Two riders head to the same restaurant.", "Support calls spike in the first week, while old builds are still installed."],
+        "fix": ["Treat a missing app_state as FOREGROUND, which is today's behaviour.", "Add a test that replays a heartbeat from the old proto."],
+        "evidence": "services/rider/heartbeat.go:40" },
+      { "id": "R2", "severity": "medium", "title": "Redis restart forgets recent heartbeats", "verdict": "PLAUSIBLE", "in_design": true,
+        "problem": "Heartbeats live in Redis with a 90-second expiry. A Redis restart empties them.",
+        "example": ["Redis restarts during the lunch peak.", "For up to 30 seconds no rider has a heartbeat key."],
+        "impact": ["The sweep could mark every online rider offline at once."],
+        "fix": ["The sweep skips its run when Redis has fewer keys than 50% of online riders."],
+        "evidence": "services/rider/sweep.go:12" }
+    ],
+    "tradeoffs": [
+      { "decision": "Where the grace window lives", "chose": "config key", "over": "constant", "gain": "tunable per stack", "cost": "one more key in 3 projects" }
+    ],
+    "checks": [
+      { "check": "No backend → backend call", "result": "pass", "evidence": "events only" },
+      { "check": "Config in all three GCP projects", "result": "warn", "evidence": "staging01 key not created yet" }
+    ],
+    "unknowns": ["How often Doze delays the heartbeat on OnePlus — not measured."]
+  }
+}
+</script>
+
+<script type="module">
+const D = JSON.parse(document.getElementById("design").textContent);
+const M = D.meta || {};
+const el = (tag, attrs = {}, ...kids) => {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v == null || v === false) continue;
+    if (k === "class") n.className = v; else if (k.startsWith("on")) n.addEventListener(k.slice(2), v); else n.setAttribute(k, v);
+  }
+  for (const k of kids.flat(Infinity)) if (k != null && k !== false) n.append(k instanceof Node ? k : String(k));
+  return n;
+};
+const has = (x) => x != null && x !== "" && !(Array.isArray(x) && !x.length);
+const pill = (v, cls = "pill") => has(v) ? el("span", { class: `${cls} ${String(v).replace(/[^A-Za-z-]/g, "")}` }, v) : null;
+// path:line refs open in VS Code from the browser.
+const refHref = (r) => {
+  if (!has(r) || !M.repo_root) return null;
+  const m = String(r).match(/^(.+?)(?::(\d+))?(?:-\d+)?$/);
+  return `vscode://file/${M.repo_root}/${m[1]}${m[2] ? ":" + m[2] : ""}`;
+};
+const ref = (r) => {
+  if (!has(r)) return null;
+  const href = refHref(r);
+  return href ? el("a", { href }, el("code", {}, r)) : el("code", {}, r);
+};
+// The entry-to-end flow is a text diagram, not Mermaid: one step per line with
+// its layer, file:line and change, the hop into it (│ sync, ┆ async) and the
+// LLD details under it (timeouts, retries, pools, goroutines, Redis).
+function flowText(flow) {
+  const w = Math.max(...flow.map((f) => (f.layer || "step").length)) + 2;
+  const pad = " ".repeat(w + 7);
+  const out = el("pre", { class: "flowtext" });
+  flow.forEach((f, i) => {
+    if (i) out.append(`
+    ${f.async ? "┆" : "│"}${f.via ? `  ${f.via}${f.async ? "  (async)" : ""}` : ""}
+    ▼
+`);
+    out.append(`${String(i + 1).padStart(2)}  ${`[${f.layer || "step"}]`.padEnd(w)}  `, el("b", {}, f.step));
+    if (f.change && f.change !== "UNCHANGED") out.append("  ", pill(f.change, "badge"));
+    if (f.ref) out.append(`
+${pad}`, ref(f.ref));
+    (f.detail || []).forEach((d, j, all) => out.append(`
+${pad}${j === all.length - 1 ? "└─" : "├─"} ${d}`));
+  });
+  return out;
+}
+const refList = (xs, code = false) => has(xs) ? el("span", {}, xs.flatMap((x, i) => [i ? " · " : null, code ? el("code", {}, x) : ref(x)])) : null;
+const table = (cols, rows) => !has(rows) ? null : el("table", {},
+  el("tr", {}, cols.map(([h]) => el("th", {}, h))),
+  rows.map((r) => el("tr", {}, cols.map(([, f]) => el("td", {}, f(r))))));
+const kv = (pairs) => el("dl", { class: "kv" }, pairs.filter(([, v]) => has(v)).flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v instanceof Node ? v : String(v))]));
+const pre = (s) => has(s) ? el("pre", {}, s) : null;
+const h2 = (t, body) => has(body) ? [el("h2", {}, t), body] : null;
+
+let mermaid;
+const pending = [];
+const diagram = (title, src) => {
+  if (!has(src)) return null;
+  const box = el("div", { class: "mermaid" }, src);
+  box.dataset.src = src;
+  pending.push(box);
+  return el("div", { class: "card diagram" }, el("h3", {}, title),
+    el("div", { class: "tools" },
+      el("button", { class: "btn", onclick: () => openModal(title, src) }, "Expand"),
+      el("button", { class: "btn", onclick: (e) => { const p = e.target.closest(".diagram").querySelector("pre"); p.classList.toggle("hidden"); } }, "Source")),
+    box, el("pre", { class: "hidden" }, src));
+};
+async function renderVisible() {
+  if (!mermaid) return;
+  const nodes = pending.filter((n) => n.offsetParent && !n.dataset.done);
+  nodes.forEach((n) => (n.dataset.done = "1"));
+  if (nodes.length) await mermaid.run({ nodes, suppressErrors: true });
+}
+async function openModal(title, src) {
+  const body = document.getElementById("modal-body");
+  document.getElementById("modal-title").textContent = title;
+  body.removeAttribute("data-processed"); body.textContent = src;
+  document.getElementById("modal").classList.add("on");
+  if (mermaid) await mermaid.run({ nodes: [body], suppressErrors: true });
+}
+const closeModal = () => document.querySelectorAll(".modal").forEach((m) => m.classList.remove("on"));
+document.getElementById("modal-close").onclick = closeModal;
+addEventListener("keydown", (e) => {
+  if (e.key === "Escape") return closeModal();
+  if (/^[1-9]$/.test(e.key) && !/INPUT|TEXTAREA|IFRAME/.test(document.activeElement.tagName) && TABS[e.key - 1]) { if (frame && !frame.classList.contains("hidden")) setView("design"); show(TABS[e.key - 1][0]); }
+});
+
+// Filter chips: one group per list, values counted from the data.
+function chips(items, field, onPick, caption = "") {
+  const counts = {};
+  items.forEach((i) => (counts[i[field]] = (counts[i[field]] || 0) + 1));
+  const bar = el("div", { class: "chips" }, caption ? el("span", { class: "dim" }, caption) : null);
+  const mk = (v, n) => el("button", { class: "chip" + (v === "*" ? " on" : ""), onclick: (e) => {
+    bar.querySelectorAll(".chip").forEach((c) => c.classList.remove("on")); e.target.classList.add("on"); onPick(v);
+  } }, `${v === "*" ? "All" : v} ${n}`);
+  bar.append(mk("*", items.length), ...Object.entries(counts).map(([v, n]) => mk(v, n)));
+  return bar;
+}
+
+// ---------- header ----------
+const dec = D.decision || {};
+const header = el("header", {},
+  el("div", { class: "row", style: "justify-content:space-between" },
+    el("div", {}, el("h1", {}, M.title || "Untitled design"),
+      el("div", { class: "dim" }, [ (M.types || []).join(" · "), M.tier && `tier ${M.tier}`, has(M.risk_flags) && `risk: ${M.risk_flags.join(", ")}`,
+        M.issue && `issue #${M.issue}`, M.generated_ist ].filter(Boolean).join("  ·  "),
+        M.doc ? ["  ·  ", ref(M.doc)] : null)),
+    pill(`${M.status || "DRAFT"} · v${M.version || 1}`, `badge ${M.status === "APPROVED" ? "ready" : M.status === "REJECTED" ? "not-ready" : "conditions"}`)),
+  el("div", { class: "grid", style: "margin-top:14px" },
+    el("div", { class: "card pick" }, el("h3", {}, "Proposed"), el("div", {}, dec.pick), el("p", { class: "dim" }, dec.why),
+      has(dec.rejected) ? el("div", { class: "dim" }, "Rejected: ", dec.rejected.map((r) => `${r.option} (${r.why})`).join("; ")) : null),
+    el("div", { class: "card" }, el("h3", {}, "Problem"), el("div", {}, dec.problem),
+      dec.root_cause ? el("p", {}, el("b", {}, "Root cause: "), dec.root_cause.text, " ", ref(dec.root_cause.ref), " ", pill(dec.root_cause.label, "badge")) : null),
+    has(dec.decide) ? el("div", { class: "card" }, el("h3", {}, "You decide"),
+      el("ol", {}, dec.decide.map((d) => el("li", {}, el("b", {}, d.q), el("br"), el("span", { class: "dim" }, "Recommend: "), d.recommend)))) : null));
+
+// ---------- Architecture ----------
+const A = D.architecture || {};
+const archPanel = [
+  (A.diagrams || []).map((d) => diagram(d.title, d.mermaid)),
+  h2("Agents", has(A.agents) ? el("div", { class: "grid" }, A.agents.map((g) =>
+    el("div", { class: "card pick" }, el("h3", {}, g.name), el("div", { class: "dim" }, g.framework),
+      kv([["Model", g.model], ["Trigger", g.trigger], ["Prompt", ref(g.prompt)], ["Memory", g.memory], ["Tools", (g.tools || []).join(" · ")],
+        ["Guardrails", g.guardrails], ["Evals", g.evals], ["Cost", g.cost], ["Latency", g.latency], ["Mastra", g.mastra]])))) : null),
+  h2("Components", table([["Component", (r) => r.name], ["Kind", (r) => r.kind], ["Change", (r) => pill(r.change)], ["What", (r) => r.what]], A.components)),
+  h2("Events", table([["Event", (r) => el("code", {}, r.name)], ["Change", (r) => pill(r.change)], ["Producer", (r) => r.producer],
+    ["Consumers", (r) => (r.consumers || []).join(", ")], ["Idempotency key", (r) => r.idempotency_key]], A.events)),
+  h2("Third-party APIs and resilience", has(A.third_party) ? el("div", { class: "grid" }, A.third_party.map((t) =>
+    el("div", { class: "card" }, el("h3", {}, t.name), el("div", { class: "dim" }, t.purpose),
+      kv([["Called from", ref(t.call)], ["Timeout", t.timeout], ["Retry / backoff", t.retry], ["Circuit breaker", t.circuit_breaker],
+        ["Idempotency", t.idempotency], ["Rate limit / quota", t.rate_limit], ["Connection pool", t.pool], ["Fallback", t.fallback],
+        ["Cost", t.cost], ["Evidence", ref(t.evidence)]])))) : null),
+  h2("Design patterns", table([["Pattern", (r) => el("b", {}, r.name)], ["Where", (r) => r.where], ["Why", (r) => r.why], ["Evidence", (r) => ref(r.evidence)]], A.patterns)),
+  h2("Config and secrets", table([["Key", (r) => el("code", {}, r.key)], ["Kind", (r) => r.kind], ["Default", (r) => r.default], ["Projects", (r) => r.projects], ["Reload", (r) => r.reload]], A.config)),
+  h2("Notes", has(A.notes) ? el("ul", {}, A.notes.map((n) => el("li", {}, n))) : null),
+];
+
+// ---------- API ----------
+const apis = D.apis || [];
+const apiList = el("div", {});
+const apiCards = apis.map((a, i) => {
+  const card = el("details", { open: i === 0 ? "" : null },
+    el("summary", {}, pill(a.method), el("code", {}, a.name), pill(a.change, "badge"), el("span", { class: "dim" }, a.service), el("span", {}, a.summary)),
+    el("div", { class: "body" },
+      has(a.flow) ? el("details", { class: "sub" },
+        el("summary", {}, el("b", {}, "Flow — entry to end (LLD)"), el("span", { class: "dim" }, `${a.flow.length} steps · click to open`)),
+        el("div", { class: "body" }, flowText(a.flow))) : null,
+      has(a.sequence) ? diagram("Sequence", a.sequence) : null,
+      el("div", { class: "grid" },
+        has(a.request) ? el("div", {}, el("h2", {}, a.method === "TOOL" ? "Input" : "Request"), pre(a.request)) : null,
+        has(a.response) ? el("div", {}, el("h2", {}, a.method === "TOOL" ? "Output" : "Response"), pre(a.response)) : null),
+      kv([["Tool mode", a.tool && pill(a.tool.mode)], ["Served at", a.tool && a.tool.served_at], ["Confirmation", a.tool && a.tool.confirm],
+        ["Visible to", a.tool && a.tool.visible_to], ["Tenant", a.tool && a.tool.tenant],
+        ["Auth", a.auth], ["Edge route", ref(a.edge || a.caddy)], ["Old clients", a.old_clients],
+        ["Errors", has(a.errors) ? a.errors.map((e) => `${e.code} (${e.when})`).join(" · ") : null],
+        ["Migrations", refList(a.migrations)], ["Events", refList(a.events, true)], ["Tests", refList(a.tests, true)]]),
+      (() => {
+        const onPath = new Set((a.flow || []).map((f) => String(f.ref || "").split(":")[0]));
+        const files = a.files || [];
+        if (!files.length) return null;
+        return h2(`Files (${files.length}) — ◆ also on the flow`, el("div", { class: "chips" }, files.map((f) =>
+          el("span", { class: "chip" }, pill(f.action), " ", ref(f.lines ? `${f.path}:${String(f.lines).split("-")[0]}` : f.path),
+            f.lines ? ` L${f.lines}` : "", f.what ? ` — ${f.what}` : "", onPath.has(f.path) ? " ◆" : ""))));
+      })()));
+  card.addEventListener("toggle", renderVisible);
+  return card;
+});
+let apiMethod = "*", apiChange = "*", apiQuery = "";
+const filterApis = () => apiCards.forEach((c, i) => {
+  const a = apis[i];
+  const ok = (apiMethod === "*" || a.method === apiMethod) && (apiChange === "*" || a.change === apiChange) &&
+    (!apiQuery || JSON.stringify(a).toLowerCase().includes(apiQuery));
+  c.classList.toggle("hidden", !ok);
+});
+apiList.append(...apiCards);
+const apiPanel = apis.length ? [
+  el("div", { class: "row" }, chips(apis, "method", (v) => { apiMethod = v; filterApis(); }, "Method"), chips(apis, "change", (v) => { apiChange = v; filterApis(); }, "Change"),
+    el("input", { type: "search", placeholder: "Filter by name, file, field…", oninput: (e) => { apiQuery = e.target.value.toLowerCase(); filterApis(); } })),
+  apiList] : [el("p", { class: "dim" }, "No API changes in this design.")];
+
+// ---------- Database ----------
+const DB = D.database || {};
+const tables = DB.tables || [];
+const tableCards = tables.map((t) => el("details", {},
+  el("summary", {}, pill(t.change), el("code", {}, t.name), el("span", { class: "dim" }, `owner: ${t.owner || "?"}`), t.rows_today ? el("span", { class: "dim" }, `rows: ${t.rows_today}`) : null),
+  el("div", { class: "body" },
+    table([["Column", (r) => el("code", {}, r.name)], ["Type", (r) => r.type], ["Null", (r) => r.null], ["Default", (r) => r.default], ["Change", (r) => pill(r.change)], ["Note", (r) => r.note]], t.columns),
+    h2("Indexes", table([["Definition", (r) => el("code", {}, r.def)], ["Change", (r) => pill(r.change)], ["Serves", (r) => r.serves]], t.indexes)),
+    h2("Relations", table([["Relation", (r) => el("code", {}, r.def)], ["Change", (r) => pill(r.change)]], t.relations)),
+    t.migration ? h2("Migration", kv([["File", ref(t.migration.file)], ["Backfill", t.migration.backfill], ["Down", t.migration.down], ["Locks", t.migration.lock]])) : null)));
+let dbChange = "*";
+const dbPanel = [
+  diagram("Entity relationships", DB.er),
+  tables.length ? chips(tables, "change", (v) => { dbChange = v; tableCards.forEach((c, i) => c.classList.toggle("hidden", dbChange !== "*" && tables[i].change !== dbChange)); }) : el("p", { class: "dim" }, "No database changes in this design."),
+  tableCards,
+];
+
+// ---------- Review ----------
+const R = D.review || {};
+const risks = (R.prod_risks || []).filter((r) => r.verdict === "CONFIRMED" || r.verdict === "PLAUSIBLE");
+const SEV = { blocker: 0, high: 1, medium: 2, low: 3 };
+risks.sort((a, b) => (SEV[a.severity] ?? 9) - (SEV[b.severity] ?? 9));
+const isHigh = (r) => r.severity === "high" || r.severity === "blocker";
+const list = (xs, tag = "ul") => has(xs) ? el(tag, {}, xs.map((x) => el("li", {}, x))) : null;
+const q = (label, body) => has(body) ? el("div", { class: "q" }, el("div", { class: "ql" }, label), body) : null;
+const riskCards = risks.map((r) => el("details", { class: `risk ${r.blocker ? "is-blocker" : ""}`, open: isHigh(r) ? "" : null },
+  el("summary", {}, el("b", {}, `${r.id ? r.id + ". " : ""}${r.title}`), pill(`${r.severity} severity`, `badge ${r.severity}`),
+    r.blocker ? el("span", { class: "badge blocker" }, "Approval condition") : null, pill(r.verdict, "badge"),
+    r.in_design ? el("span", { class: "badge ready" }, "fix in design") : el("span", { class: "badge not-ready" }, "open")),
+  el("div", { class: "body" },
+    q("What is the problem?", has(r.problem || r.scenario) ? el("p", {}, r.problem || r.scenario) : null),
+    q("Real-world example", list(r.example, "ol")),
+    q("What can break in production?", list(r.impact)),
+    q(r.in_design ? "Proposed fix in the design" : "How should we fix it?", has(r.fix) ? list(r.fix) : has(r.mitigation) ? el("p", {}, r.mitigation) : null),
+    has(r.evidence) ? el("div", { class: "dim" }, "Evidence: ", ref(r.evidence)) : null,
+    has(r.condition) ? el("div", { class: "condition" }, r.condition) : null)));
+const lowCount = risks.filter((r) => !isHigh(r)).length;
+riskCards.forEach((c, i) => !isHigh(risks[i]) && c.classList.add("hidden"));
+const showLow = lowCount ? el("button", { class: "btn", onclick: (e) => {
+  const on = e.target.dataset.on !== "1"; e.target.dataset.on = on ? "1" : "";
+  riskCards.forEach((c, i) => !isHigh(risks[i]) && c.classList.toggle("hidden", !on));
+  e.target.textContent = on ? `Hide medium and low (${lowCount})` : `Show medium and low (${lowCount})`;
+} }, `Show medium and low (${lowCount})`) : null;
+const verdictText = { ready: "Ready to approve", conditions: "Approve with conditions", "not-ready": "Not ready" };
+const reviewPanel = [
+  R.verdict ? el("div", { class: `banner ${R.verdict}` }, verdictText[R.verdict] || R.verdict, " — ", el("span", {}, R.verdict_text)) : null,
+  has(R.scores) ? el("div", { class: "grid" }, R.scores.map((s) => el("div", { class: "card" }, el("div", { class: "dim" }, s.dim), el("div", { class: "score" }, s.score), el("div", {}, s.why)))) : null,
+  h2(`What breaks in production — ${risks.filter(isHigh).length} high`, risks.length ? [riskCards, showLow] : el("p", { class: "dim" }, "No verified production risk.")),
+  h2("Trade-offs", table([["Decision", (r) => el("b", {}, r.decision)], ["Chose", (r) => r.chose], ["Over", (r) => r.over], ["Gain", (r) => r.gain], ["Cost", (r) => r.cost]], R.tradeoffs)),
+  h2("Review checklist", table([["Check", (r) => r.check], ["Result", (r) => pill(r.result)], ["Evidence", (r) => (/\.\w+:\d+/.test(r.evidence) ? ref(r.evidence) : r.evidence)]], R.checks)),
+  h2("Unknowns ❓", has(R.unknowns) ? el("ul", {}, R.unknowns.map((u) => el("li", {}, u))) : null),
+];
+
+// ---------- extra sections ----------
+// A requirement may need a block the four tabs lack. It goes in "sections"
+// with a tab name; an unknown tab name becomes its own tab before Review.
+function section(x) {
+  const body = x.kind === "mermaid" ? diagram(x.title, x.mermaid)
+    : x.kind === "table" ? table((x.columns || []).map((c, i) => [c, (r) => r[i]]), x.rows)
+    : x.kind === "list" ? el("ul", {}, (x.items || []).map((i) => el("li", {}, i)))
+    : el("p", {}, x.text);
+  return x.kind === "mermaid" ? body : h2(x.title, body);
+}
+const TABS = [
+  ["architecture", "Architecture", archPanel, (A.diagrams || []).length],
+  ["api", "API", apiPanel, apis.length],
+  ["database", "Database", dbPanel, tables.length],
+  ["review", "Review", reviewPanel, risks.filter(isHigh).length],
+];
+for (const x of D.sections || []) {
+  const id = String(x.tab || "architecture").toLowerCase().replace(/\W+/g, "-");
+  let t = TABS.find((t) => t[0] === id);
+  if (!t) { t = [id, x.tab, [], 0]; TABS.splice(TABS.length - 1, 0, t); }
+  t[2].push(section(x));
+  if (!["architecture", "api", "database", "review"].includes(id)) t[3]++;
+}
+// One line that says how big the change is, before any tab is opened.
+const tools = apis.filter((a) => a.method === "TOOL");
+const glance = [
+  [apis.length - tools.length, "APIs", apis.filter((a) => a.method !== "TOOL" && a.change === "NEW").length + " new"],
+  [tools.length, "tools", tools.filter((a) => a.tool && a.tool.mode === "write").length + " write"],
+  [(A.agents || []).length, "agents", ""],
+  [tables.length, "tables", tables.filter((t) => t.change === "NEW").length + " new"],
+  [(A.events || []).length, "events", ""],
+  [(A.third_party || []).length, "third parties", ""],
+  [risks.filter(isHigh).length, "high risks", risks.filter((r) => r.blocker).length + " blocking"],
+].filter(([n]) => n > 0);
+header.append(el("div", { class: "chips" }, glance.map(([n, label, sub]) => el("span", { class: "chip" }, el("b", {}, n), ` ${label}`, sub ? el("span", { class: "dim" }, ` (${sub})`) : null))));
+// A stored page carries the design doc itself (bundle.mjs --doc), so the
+// store holds one file and nothing is committed.
+const docEl = document.getElementById("design-doc");
+if (docEl) {
+  const text = docEl.textContent.replace(/<\\\/script/gi, "</script");
+  const docModal = el("div", { class: "modal" },
+    el("div", { class: "row" }, el("b", {}, "Design doc"),
+      el("button", { class: "btn", onclick: (e) => { navigator.clipboard?.writeText(text); e.target.textContent = "Copied"; } }, "Copy"),
+      el("button", { class: "btn", onclick: closeModal }, "Close (Esc)")),
+    el("pre", { style: "height:calc(100vh - 70px);white-space:pre-wrap" }, text));
+  document.body.append(docModal);
+  header.querySelector(".row").append(el("button", { class: "btn", onclick: () => docModal.classList.add("on") }, "Design doc (.md)"));
+}
+const bar = el("nav", { class: "tabs", role: "tablist" });
+const panels = TABS.map(([id, label, body, n]) => {
+  bar.append(el("button", { class: "tab", role: "tab", id: `t-${id}`, onclick: () => show(id) }, label, el("span", { class: "n" }, n)));
+  return el("section", { role: "tabpanel", id: `p-${id}` }, body);
+});
+let currentTab = "architecture";
+function show(id) {
+  if (!TABS.some((t) => t[0] === id)) id = "architecture";
+  currentTab = id;
+  TABS.forEach(([t]) => { document.getElementById(`t-${t}`).setAttribute("aria-selected", t === id); document.getElementById(`p-${t}`).classList.toggle("on", t === id); });
+  history.replaceState(null, "", `#${id}`);
+  scrollTo(0, 0);
+  renderVisible();
+}
+document.title = `System design — ${M.title || ""}`;
+document.getElementById("app").append(header, bar, ...panels);
+
+// ---------- System design | UI switch ----------
+// A task with a ui-design mockup shows both behind one switch, so the
+// reviewer approves the screen and the system behind it from one page. The
+// mockup keeps its own toolbar (screens, states, theme) inside the frame.
+// A stored page cannot load a second file, so bundle.mjs embeds the mockup
+// in a text/plain script; it wins over src when present.
+const embedded = document.getElementById("ui-mockup");
+const UI = M.ui && (M.ui.src || embedded) ? M.ui : null;
+let frame;
+function setView(v) {
+  const ui = v === "ui" && !!UI;
+  document.getElementById("app").classList.toggle("hidden", ui);
+  if (ui && !frame) { frame = el("iframe", { class: "uiframe", title: "UI mockup" });
+    if (embedded) frame.srcdoc = embedded.textContent.replace(/<\\\/script/gi, "</script"); else frame.src = UI.src;
+    document.body.append(frame); }
+  if (frame) frame.classList.toggle("hidden", !ui);
+  document.querySelectorAll(".switch button").forEach((b) => b.classList.toggle("on", b.dataset.v === (ui ? "ui" : "design")));
+  if (ui) history.replaceState(null, "", "#ui"); else show(currentTab);
+}
+if (UI) {
+  document.body.prepend(el("div", { class: "switchbar" },
+    el("div", { class: "switch" },
+      el("button", { "data-v": "design", onclick: () => setView("design") }, "System design"),
+      el("button", { "data-v": "ui", onclick: () => setView("ui") }, "UI")),
+    el("span", { class: "dim" }, UI.summary || "")));
+}
+const start = location.hash.slice(1);
+show(start === "ui" ? "architecture" : start);
+if (UI) setView(start === "ui" ? "ui" : "design");
+
+// Mermaid loads last so a CDN failure leaves every table readable.
+try {
+  mermaid = (await import("https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs")).default;
+  try {
+    const elk = (await import("https://cdn.jsdelivr.net/npm/@mermaid-js/layout-elk@0/dist/mermaid-layout-elk.esm.min.mjs")).default;
+    mermaid.registerLayoutLoaders(elk);
+  } catch { /* ELK missing: diagrams that ask for it fall back to dagre. */ }
+  mermaid.initialize({ startOnLoad: false, theme: "neutral", securityLevel: "strict" });
+  renderVisible();
+} catch {
+  pending.forEach((n) => n.before(el("p", { class: "dim" }, "Diagram renderer could not load (offline?). Source shown below.")));
+}
+</script>
+</body>
+</html>

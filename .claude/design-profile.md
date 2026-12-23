@@ -1,6 +1,6 @@
 # Design profile — AI Customer Support Agent
 
-Read by the `system-design` and `ui-design` skills.
+Read by the `krisha-system-design` and `krisha-ui-design` skills.
 
 ## Surfaces
 | Surface | Path | Notes |

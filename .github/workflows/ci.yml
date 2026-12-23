@@ -1,19 +1,71 @@
 name: ci
 
+# One workflow, one required check: `ci-gate`. Branch protection requires only that job,
+# so jobs can be skipped by path (a docs-only PR skips Go) without blocking the merge.
+# Path filtering is per job (the `changes` job), never workflow-level `paths:`, so a
+# code+docs PR can't satisfy protection from a stub run.
+# Guide: docs/contributing/ci.md
+
 on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
-  pull_request:
+  workflow_dispatch:
+  workflow_call: # nightly.yml reuses the full run
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  changes:
+    name: Detect changed paths
+    if: github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      go: ${{ steps.f.outputs.go == 'true' || github.event_name != 'pull_request' }}
+      orchestrator: ${{ steps.f.outputs.orchestrator == 'true' || github.event_name != 'pull_request' }}
+      evaluation: ${{ steps.f.outputs.evaluation == 'true' || github.event_name != 'pull_request' }}
+      stack: ${{ steps.f.outputs.stack == 'true' || github.event_name != 'pull_request' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: f
+        with:
+          filters: |
+            shared: &shared
+              - .github/workflows/ci.yml
+              - scripts/verify.sh
+            go:
+              - *shared
+              - backend/business-api/**
+              - contracts/**
+            orchestrator:
+              - *shared
+              - ai-orchestrator/**
+            evaluation:
+              - *shared
+              - evaluation/**
+            stack:
+              - *shared
+              - backend/business-api/**
+              - ai-orchestrator/**
+              - contracts/**
+              - docker-compose.yml
+              - infrastructure/**
+              - .env.example
+
   business-api:
+    name: business-api (Go)
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -28,11 +80,16 @@ jobs:
         run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
       - run: go vet ./...
       - run: go test -race ./...
+      - name: "contract in sync (rule 8: regenerate from contracts/, never edit generated code)"
+        run: go generate ./internal/api && git diff --exit-code -- internal/api/
       - name: integration tests (real Postgres via testcontainers)
         run: go test -tags integration ./...
       - run: go build ./...
 
   ai-orchestrator:
+    name: ai-orchestrator (Python)
+    needs: changes
+    if: needs.changes.outputs.orchestrator == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -47,11 +104,15 @@ jobs:
       - run: pip install -e ".[dev]"
       - run: ruff check .
       - run: ruff format --check .
+      # Unit tests use the fake LLM only; no key, no cost. Integration tests use testcontainers.
       - run: pytest
 
   evals:
-    # Validates the eval case files and tests the runner. Real eval runs need an LLM key
-    # and cost money, so they run manually (python -m runner), not here.
+    name: evals (case files + runner)
+    needs: changes
+    if: needs.changes.outputs.evaluation == 'true'
+    # Validates eval cases and tests the runner. Real eval runs need an LLM key and cost money:
+    # contributors run them locally (3x), and nightly.yml runs them on main.
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -69,9 +130,65 @@ jobs:
       - run: python -m runner --validate-only
       - run: pytest
 
+  ci-scripts:
+    name: CI scripts and hooks
+    if: github.event.pull_request.draft != true
+    # Always runs: tiny, and it tests the gates themselves (check_pr, check_migrations, guard hook).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install pytest ruff==0.17.8 # same ruff as .pre-commit-config.yaml
+      - run: ruff check scripts/ci .claude/hooks
+      - run: ruff format --check scripts/ci .claude/hooks
+      - run: pytest -q scripts/ci .claude/hooks
+
+  migrations:
+    name: Migrations forward-only (rule 7)
+    if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python scripts/ci/check_migrations.py --base "origin/${{ github.base_ref }}"
+
+  secrets:
+    name: Secret scan (gitleaks)
+    if: github.event.pull_request.draft != true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  dependency-review:
+    name: Dependency review
+    if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
+    # Blocks only on dependencies this PR adds or changes. Audits of existing ones run nightly,
+    # so a new CVE elsewhere doesn't turn every open PR red.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/dependency-review-action@v5
+        with:
+          fail-on-severity: high
+
   stack:
+    name: Stack boots (compose)
+    needs: [changes, business-api, ai-orchestrator]
     # Boots the real stack: proves migrations apply to a fresh database and both services get ready.
-    needs: [business-api, ai-orchestrator]
+    if: >-
+      !cancelled() && needs.changes.outputs.stack == 'true'
+      && needs.business-api.result != 'failure' && needs.ai-orchestrator.result != 'failure'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -85,3 +202,19 @@ jobs:
         run: docker compose logs --no-color
       - if: always()
         run: docker compose down -v
+
+  ci-gate:
+    name: ci-gate
+    # The only check branch protection requires. Passes when every job succeeded or was
+    # skipped by the path filter; fails on any failure or cancellation.
+    needs: [changes, business-api, ai-orchestrator, evals, ci-scripts, migrations, secrets, dependency-review, stack]
+    if: ${{ !cancelled() && github.event.pull_request.draft != true }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: all jobs green or skipped
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          bad=$(echo "$NEEDS" | jq -r '[to_entries[] | select(.value.result != "success" and .value.result != "skipped") | .key] | join(", ")')
+          if [ -n "$bad" ]; then echo "::error::Not green: $bad"; exit 1; fi

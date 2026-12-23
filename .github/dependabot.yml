@@ -1,0 +1,18 @@
+# Weekly dependency PRs, grouped so they don't flood the queue. They go through the same CI.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /backend/business-api
+    schedule: { interval: weekly }
+    groups: { go: { patterns: ["*"] } }
+  - package-ecosystem: pip
+    directories: [/ai-orchestrator, /evaluation]
+    schedule: { interval: weekly }
+    groups: { python: { patterns: ["*"] } }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    groups: { actions: { patterns: ["*"] } }
+  - package-ecosystem: docker
+    directories: [/backend/business-api, /ai-orchestrator]
+    schedule: { interval: monthly }
