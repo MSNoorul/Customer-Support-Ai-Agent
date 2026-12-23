@@ -1,0 +1,9 @@
+# gitleaks config: the default rules, plus narrow allowlists for values that are not secrets.
+# Used by CI (ci.yml → secrets) and pre-commit. Keep every entry specific and explained.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Idempotency-Key header values are request dedupe IDs (AGENTS.md rule 5), not credentials"
+regexTarget = "line"
+regexes = ['''Idempotency-Key["']?\s*[:=,]''']

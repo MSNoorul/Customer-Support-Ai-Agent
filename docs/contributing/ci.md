@@ -39,7 +39,7 @@ A real LLM never runs on PR CI. PRs from forks can't see secrets (that's a secur
 | evals (case files + runner) | `evaluation/` changed | Eval YAML is valid against identities/schema; runner unit tests | `scripts/verify.sh` | Fix the case file the error names |
 | CI scripts and hooks | always | Tests for the gates themselves (`scripts/ci`, `.claude/hooks`) | `scripts/verify.sh` | — |
 | Migrations forward-only | PRs | Applied migrations unchanged (rule 7); new files named `NNNNNN_name.up.sql` and numbered after the last one | `python scripts/ci/check_migrations.py --base origin/main` | Revert the edit; add a new migration instead |
-| Secret scan (gitleaks) | always | No keys, tokens or private keys in any commit of the PR | `pre-commit run gitleaks --all-files` | Remove the secret **and rotate it**. Rewriting history doesn't un-leak it |
+| Secret scan (gitleaks) | always | No keys, tokens or private keys anywhere in the git history (config: `.gitleaks.toml`) | `pre-commit run gitleaks --all-files` | Remove the secret **and rotate it**. Rewriting history doesn't un-leak it |
 | Dependency review | PRs | New or updated dependencies have no high-severity advisories | — | Pick a fixed version or another library |
 | Stack boots (compose) | services or compose changed | Fresh DB, all migrations apply, both services become ready | `scripts/verify.sh --full` | `docker compose logs` |
 | **ci-gate** | always | Every job above is green or skipped | — | Fix the job it names |
