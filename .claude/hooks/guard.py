@@ -48,15 +48,43 @@ def _base_files(root: Path) -> list[str]:
     return []
 
 
+def _git_dirs(folder: Path) -> tuple[Path, Path] | None:
+    """(shared .git dir, checkout root) for a folder, or None when it isn't in a checkout."""
+    out = subprocess.run(
+        ["git", "-C", str(folder), "rev-parse", "--path-format=absolute", "--git-common-dir", "--show-toplevel"],
+        capture_output=True,
+        text=True,
+    )
+    lines = out.stdout.splitlines()
+    return (Path(lines[0]).resolve(), Path(lines[1]).resolve()) if out.returncode == 0 and len(lines) == 2 else None
+
+
+def repo_path(file: Path, root: Path) -> str | None:
+    """Path relative to the checkout holding the file, or None if it belongs to another project.
+
+    Work happens in worktrees (.claude/worktrees/<name>/), so the file's checkout is often not
+    the one the session was opened in. Checkouts of one repo share a git common dir.
+    """
+    folder = file.parent
+    while not folder.exists():
+        folder = folder.parent
+    ours, theirs = _git_dirs(root), _git_dirs(folder)
+    if ours and theirs and ours[0] == theirs[0]:
+        root = theirs[1]
+    try:
+        return file.relative_to(root).as_posix()
+    except ValueError:
+        return None
+
+
 def main() -> int:
     event = json.load(sys.stdin)
     file_path = (event.get("tool_input") or {}).get("file_path")
     if not file_path:
         return 0
     root = Path(os.environ.get("CLAUDE_PROJECT_DIR") or event.get("cwd") or ".").resolve()
-    try:
-        rel = Path(file_path).resolve().relative_to(root).as_posix()
-    except ValueError:
+    rel = repo_path(Path(file_path).resolve(), root)
+    if rel is None:
         return 0  # outside the repo: not ours to guard
     result = decide(rel, _base_files(root))
     if result:

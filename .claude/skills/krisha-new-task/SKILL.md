@@ -1,7 +1,7 @@
 ---
 name: krisha-new-task
 description: >-
-  Start and carry a piece of work on the AI Customer Support Agent from idea to a PR-ready branch, the project's way: classify it, find or create the GitHub issue with requirement IDs, branch, design first (krisha-system-design / krisha-ui-design) with approval in words, write the failing test or eval case first and see it fail for the expected reason, implement the minimum, run scripts/verify.sh and evals 3×, self-review, walk through, then hand off to krisha-pr. Use for "/krisha-new-task", "start issue #12", "build FR-12", "work on the RAG feature card", "add a tool for X". NOT for fixing a reported bug (see krisha-bug-fix), and NOT for opening the PR itself (see krisha-pr).
+  Start and carry a piece of work on the AI Customer Support Agent from idea to a PR-ready worktree, the project's way: classify it, find or create the GitHub issue with requirement IDs, create a worktree, design first (krisha-system-design / krisha-ui-design) with approval in words, write the failing test or eval case first and see it fail for the expected reason, implement the minimum, run scripts/verify.sh and evals 3×, walk through, then hand off to krisha-pr for the review and the PR. Called by krisha-pr to start work; also works on its own. Use for "/krisha-new-task", "start issue #12", "build FR-12", "work on the RAG feature card", "add a tool for X". NOT for fixing a reported bug (see krisha-bug-fix), and NOT for opening the PR itself (see krisha-pr).
 argument-hint: '[issue number | requirement ID | short description of the feature]'
 ---
 
@@ -18,10 +18,10 @@ design.**
 ```
 Gate 0  classify      type + trivial/non-trivial          → confirm with the user
 Gate 1  issue         find or draft the issue             → user approves before gh issue create
-Gate 2  branch        <type>/<issue#>-<kebab>              → report
+Gate 2  worktree      .claude/worktrees/<type>-<issue#>-…  → report
 Gate 3  design        system/ui design or "skipped: why"   → approval in words
 Gate 4  build         red → green → refactor → verify → evals
-Gate 5  self-check    /simplify + krisha-review (self) + krisha-walkthrough → hand off to krisha-pr
+Gate 5  handoff       krisha-walkthrough → krisha-pr (review, evidence, PR)
 ```
 
 Questions go as plain numbered text with lettered options and a
@@ -70,12 +70,29 @@ gets agreed in the issue before any code.
    `gh issue create --title "<type>(<scope>): <summary>" --body-file <file>`.
    Then assign it to the user: `gh issue edit <n> --add-assignee @me`.
 
-## Gate 2: branch
+## Gate 2: worktree
 
-`git fetch origin && git switch -c <type>/<issue#>-<kebab> origin/main`.
-A worktree under `.claude/worktrees/` is fine if the user prefers one, but it
-is never required. Don't start from a dirty tree: if `git status` shows
-changes, ask what to do with them.
+Every task gets its own worktree. Never `git switch` or `git checkout -b` in
+the main folder: another session may be working there.
+
+```bash
+scripts/worktree.sh <type>/<issue#>-<kebab>     # → .claude/worktrees/<type>-<issue#>-<kebab>
+```
+
+It starts from the latest `origin/main`, copies `.env` and the local Claude
+settings, and builds the Python venvs. That takes a few minutes, so run it in
+the background and start the design meanwhile; if it is cut off, run it again
+and it carries on. Git makes the branch as part of this, because a PR
+needs one; the contributor never handles it.
+
+**From here on, work only inside the worktree** (the EnterWorktree tool with
+its `path`, or `cd`). Confirm with `git branch --show-current` before the first
+edit. Changes sitting uncommitted in the main folder aren't in the worktree: if
+the task needs them, ask how to bring them over.
+
+**One Docker stack.** All worktrees share the `ai-support` containers, ports and
+database, so only one can run the stack at a time. Before
+`docker compose up -d --build`, ask if another worktree is using it.
 
 ## Gate 3: design first
 
@@ -85,6 +102,12 @@ changes, ask what to do with them.
 | A screen or component | `/krisha-ui-design <what>` |
 | Both | Both. They are reviewed together on one page |
 | Trivial | Write `Design skipped: <reason>` in the issue |
+
+Screens take their colours only from `frontend/palette.css`.
+
+Designs are saved in the **main folder's** `docs/design/`, so they outlive the
+worktree. That folder is gitignored, so also offer to post the approved design's
+summary on the issue, where the reviewer can check the diff against it.
 
 No code until the design is **approved in words**. "Looks fine" about a
 different question is not approval. Anything the design doesn't name, such as
@@ -122,13 +145,12 @@ Check against the rules as you go: the LLM proposes and business-api decides
 404, not 403 (4); `Idempotency-Key` plus a DB constraint (5); paise and UTC (6);
 no PII in logs (9); the run budget (10); never weaken a test (11).
 
-## Gate 5: self-check and handoff
+## Gate 5: handoff
 
-1. `/simplify` on the diff, then `/krisha-review --self`. Fix what's real and
-   re-run verify if code changed. Ask before a second round.
-2. `/krisha-security` when auth, tools, prompts, RAG or money paths changed.
-3. `/krisha-walkthrough`. The contributor should be able to explain every file.
-4. Hand off: `/krisha-pr`. It collects evidence, runs the understanding quiz and opens the PR.
+1. `/krisha-walkthrough`. The contributor should be able to explain every file.
+2. Hand off to `/krisha-pr`, stage Raise. It reviews the change (with `/simplify`
+   and the architecture review when it's large), collects evidence, runs the
+   understanding quiz and opens the PR. Don't run those reviews here as well.
 
 ## Handoff report
 
@@ -137,7 +159,7 @@ First line: `done`, `blocked: <reason>`, or `needs-decision: <question>`.
 | Claim | Verified or assumed | Evidence |
 |---|---|---|
 | Issue #n with requirement IDs | | link |
-| Branch | | name |
+| Worktree | | path |
 | Design approved / skipped | | doc path or reason |
 | Test seen failing first | | the failing line |
 | Now passing | | test output |
@@ -153,6 +175,9 @@ First line: `done`, `blocked: <reason>`, or `needs-decision: <question>`.
   or maintainer decide (rule 11). CI blocks edited eval cases without the
   `eval-change-approved` label.
 - **SQL mocks.** Database behaviour is only proven against real Postgres. Don't mock it.
+- **Shared database.** A migration run from one worktree stays in the shared dev
+  database, and another worktree's stack may then refuse to start. Resetting it
+  (`docker compose down -v`) wipes the data for every worktree: ask first.
 - **Unrequested scope.** Extra endpoints or "while I'm here" refactors lower
   the review score. Open a follow-up issue instead.
 - **Free-tier evals.** Gemini 429s are rate limits, not failures; re-run paced.

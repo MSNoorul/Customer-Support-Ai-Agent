@@ -340,10 +340,13 @@ and time, notes) and set `meta.status` to match.
    **Save (recommended)** · **Keep in scratchpad only** · **Keep revising** ·
    **Cancel**.
 3. **Save** the bundled page as `system-<slug>-<stamp>.html` and the doc as
-   `.md` into the design folder (default `docs/design/`). `git add` only if the
+   `.md` into the design folder: `docs/design/` in the **main folder**, not the
+   worktree, which is deleted after the merge. `git add` only if the
    profile says designs are committed.
 4. **Link** it in the issue if there is one (e.g. `gh issue comment <N> --body
    "System design (approved v<N>): <path>"`) — ask first, it is outward-facing.
+   The folder is gitignored, so a path alone is useless to a reviewer: include
+   the decision, the file list, the high risks and the tests.
 5. **Profile** — if there was none, offer once to write `.claude/design-profile.md`.
 6. **Build** in the order of the design's file lists.
 7. **Scope lock:** a file, table, event, endpoint, tool, config key or secret

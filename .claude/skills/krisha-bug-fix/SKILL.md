@@ -41,8 +41,9 @@ seed. Then restate it in one sentence and ask:
 
 Check that one issue exists. If the bug came from an eval or incident, offer
 to create one (`gh issue create --label bug`, body: Expected, Actual, Steps,
-Requirement IDs, Source) and create it only after approval. Branch:
-`git switch -c fix/<issue#>-<kebab> origin/main`.
+Requirement IDs, Source) and create it only after approval. Then make the
+worktree, `scripts/worktree.sh fix/<issue#>-<kebab>`, and work only inside it
+(krisha-new-task Gate 2 has the details, including the shared Docker stack).
 
 **Release blockers first.** If the bug is one of the defects in
 `docs/requirements.md` §8 (cross-customer read, duplicate refund, a fact not
@@ -104,7 +105,6 @@ approval in words.
 4. Evals: if agent paths changed or the reproduction is an eval case, run the
    affected cases 3× on a real LLM (`python -m runner --filter <id>`), paced
    for the free tier. Keep the summary for the PR.
-5. Run `/simplify` on the diff, then `/krisha-security` when a security or money path changed.
 
 **Never weaken a test to make it pass** (rule 11). If an existing test or
 eval looks wrong, stop. Explain why, with the requirement ID, and let the
@@ -117,7 +117,8 @@ maintainer decide. CI blocks an edited eval case without the
   (blameless: timeline, root cause, why it wasn't caught, the regression test,
   follow-ups) and link it in the PR. Update the runbook if a step was missing or wrong.
 - `/krisha-walkthrough` so the contributor can explain the fix.
-- Hand off: `/krisha-pr`. The PR body links `Closes #<issue>`, the requirement
+- Hand off: `/krisha-pr`, stage Raise. It runs the reviews (`/simplify`, architecture,
+  security) that fit the size of the fix. The PR body links `Closes #<issue>`, the requirement
   ID, the red-then-green output and the eval summary.
 
 ## Handoff report

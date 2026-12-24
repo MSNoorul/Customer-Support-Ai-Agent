@@ -107,7 +107,7 @@ Reading order, each with one line on why it matters:
 Then suggest:
 
 - `/krisha-explain "My order is 50 minutes late → reply + ticket"`, the S04 delayed-order flow, to see the whole system in one path
-- `gh issue list --label "good first issue"`, then `/krisha-new-task <issue#>`
+- `gh issue list --label "good first issue"`, then `/krisha-pr <issue#>`
 - `/krisha-learn`, if they want questions on what they just read
 
 ## Handoff report

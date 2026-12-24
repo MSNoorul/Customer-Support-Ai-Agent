@@ -67,19 +67,22 @@ Then send Krisha a message (README → *Chat with Krisha*). On Windows the orche
 
 ```mermaid
 flowchart LR
-    A[Issue with<br/>FR/NFR/Sxx] --> B[Branch]
+    A[Issue with<br/>FR/NFR/Sxx] --> B[Worktree]
     B --> C{Non-trivial?}
     C -- yes --> D[Design approved<br/>/krisha-system-design]
     C -- no --> E
     D --> E[Failing test<br/>or eval first]
     E --> F[Implement<br/>the minimum]
     F --> G[scripts/verify.sh<br/>+ evals 3×]
-    G --> H[Self-review<br/>/krisha-review --self]
+    G --> H[Self-review<br/>+ /simplify if large]
     H --> I[Draft PR<br/>/krisha-pr]
     I --> J[Review + score<br/>≥ 7 merges]
+    J -- changes requested --> F
 ```
 
-`/krisha-new-task` (features) and `/krisha-bug-fix` (bugs) run this whole loop with you, stopping for your approval at each gate.
+`/krisha-pr` runs this whole loop with you, stopping for your approval at each gate. Start with `/krisha-pr "what you want to build"`, and come back with `/krisha-pr <PR#>` when your review arrives.
+
+**Worktrees:** each task gets its own folder, so your main folder stays on `main`. `scripts/worktree.sh <type>/<issue#>-<short-name>` creates it, makes the branch, copies your `.env` and builds the venvs. All worktrees share one Docker stack and database, so run the stack from one at a time. After the merge: `git worktree remove .claude/worktrees/<name>`.
 
 **Branches:** `<type>/<issue#>-<short-name>`, e.g. `feat/12-order-status-tool`, `fix/34-refund-double-submit`.
 **Commits and PR titles:** [Conventional Commits](https://www.conventionalcommits.org/) `type(scope): summary (#issue)`.
@@ -105,7 +108,7 @@ PRs are squash-merged, so the PR title becomes the commit on `main`.
 
 ## 5. Open the PR
 
-Run **`/krisha-pr`**. It runs verify, asks for your evidence, quizzes you on the change (you answer in your own words) and fills in the [PR template](.github/pull_request_template.md). It ticks a checkbox only when it has seen the evidence for it. It opens the PR as a **draft**. Drag your screenshots or recording into the description, then mark it ready.
+Run **`/krisha-pr`** in your worktree. It reviews the change first. A **large** one (over 400 changed lines, over 10 files, more than one service, or any auth, money, prompt or migration path; `python scripts/ci/pr_size.py` tells you) also gets `/simplify` and an architecture review. Then it runs verify, asks for your evidence, quizzes you on the change (you answer in your own words) and fills in the [PR template](.github/pull_request_template.md). It ticks a checkbox only when it has seen the evidence for it. It opens the PR as a **draft**. Drag your screenshots or recording into the description, then mark it ready.
 
 Every PR needs:
 
@@ -134,15 +137,15 @@ The repo ships project skills in `.claude/skills/`. Type the name in Claude Code
 
 | Skill | Use it to |
 |---|---|
+| `/krisha-pr` | **Start here.** Issue → worktree → design → build → review → draft PR, then work through the review |
 | `/krisha-onboard` | Set up your machine and get to a first chat |
-| `/krisha-new-task` | Take a feature from issue to PR-ready branch (design → test first → build → verify) |
+| `/krisha-new-task` | Take a feature from issue to PR-ready worktree (`/krisha-pr` calls this) |
 | `/krisha-bug-fix` | Reproduce a bug as a failing test first, then fix it |
 | `/krisha-system-design` | Design a backend/agent change and get it approved before code |
-| `/krisha-ui-design` | Mock up a screen (customer chat, ops dashboard) before building it |
+| `/krisha-ui-design` | Mock up a screen (customer chat, ops dashboard) before building it, using the colours in `frontend/palette.css` |
 | `/krisha-explain` | Step through one flow like a debugger (graph, LLM calls, tools, DB) |
 | `/krisha-walkthrough` | Explain what a branch changed, before you open the PR |
 | `/krisha-learn` | Learning mode: explain, quiz, or guide you through designing it yourself |
-| `/krisha-pr` | Verify, collect evidence, fill the template and open a draft PR |
 | `/krisha-review` | Maintainers: review and score a PR. Contributors: `--self` before opening one |
 | `/krisha-security` | Security review against our threat model and release blockers |
 

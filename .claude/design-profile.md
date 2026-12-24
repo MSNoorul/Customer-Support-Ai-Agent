@@ -9,7 +9,7 @@ Read by the `krisha-system-design` and `krisha-ui-design` skills.
 | ops dashboard | `frontend/operations-dashboard` | React + TypeScript (Week 7, not yet created) |
 
 ## Tokens
-Not defined yet. Create when the frontend is scaffolded in Week 7.
+`frontend/palette.css`: the only source of colours, fonts and radii, shared by both surfaces. Use the variables, never a raw hex. Light theme only for now. Order status colours are always shown with a text label.
 
 ## Data
 - Business types: `contracts/business-api.openapi.yaml`, `backend/business-api/migrations/`
@@ -75,4 +75,4 @@ Frames: mobile 390×844, web 1440×900. Locale en-IN, currency ₹ (stored as pa
 local (docker compose), demo (Render + Neon + Cloudflare Pages, from Week 9)
 
 ## Store
-Design folder: `docs/design/` · Committed: no (decisions go to `docs/adr/`) · Issues: GitHub (`gh`) once the repo is pushed
+Design folder: `docs/design/` in the main folder (from a worktree: `"$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/docs/design"`) · Committed: no (decisions go to `docs/adr/`) · Issues: GitHub (`gh`) once the repo is pushed
