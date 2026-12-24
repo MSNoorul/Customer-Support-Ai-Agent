@@ -1,0 +1,52 @@
+/* Night market: the one palette for every Krisha screen (customer chat, operations dashboard).
+ *
+ * - Use the variables. Never write a raw colour in a mockup or a component.
+ * - A colour that is missing here is added here first, after the maintainer agrees.
+ * - Light theme only for now.
+ */
+:root {
+  /* Brand: buttons, links, the customer's own messages */
+  --brand: #4338ca;
+  --brand-hover: #3529a3;
+  --brand-soft: #ecebfd;
+  --on-brand: #ffffff;
+
+  /* Surfaces: page, cards, then table headers and Krisha's messages */
+  --bg: #f8f8fc;
+  --surface: #ffffff;
+  --surface-sunken: #eeeef6;
+
+  /* Lines: --border divides, --border-strong outlines inputs */
+  --border: #dcdcea;
+  --border-strong: #7f7f9c;
+
+  /* Text: both pass 4.5:1 on every surface above */
+  --text: #1b1a2e;
+  --text-muted: #585872;
+
+  /* Order status: text on its -bg. Named after orders.status. Always show the status in words too. */
+  --status-placed: #475569;
+  --status-placed-bg: #f1f5f9;
+  --status-accepted: #1d4ed8;
+  --status-accepted-bg: #eff6ff;
+  --status-preparing: #92400e;
+  --status-preparing-bg: #fef3c7;
+  --status-ready-for-pickup: #6d28d9;
+  --status-ready-for-pickup-bg: #f5f3ff;
+  --status-picked-up: #0e7490;
+  --status-picked-up-bg: #ecfeff;
+  --status-delivered: #166534;
+  --status-delivered-bg: #dcfce7;
+  --status-cancelled: #57534e;
+  --status-cancelled-bg: #e7e5e4;
+  --status-failed: #b91c1c;
+  --status-failed-bg: #fee2e2;
+
+  /* Type and shape */
+  --font-sans: system-ui, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, Consolas, monospace;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --radius-pill: 999px;
+}

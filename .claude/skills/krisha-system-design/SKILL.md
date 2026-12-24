@@ -34,7 +34,7 @@ and the code:
 | `## Review checklist` | The project's review rules a design can answer |
 | `## Self-check` | Project rules beyond the generic self-check (config per environment, timezone, audit logging) |
 | `## Environments` | The deploy targets a config key or migration must exist in |
-| `## Store` | Design folder (default `docs/design/`); committed or not (default not); issue tracker command |
+| `## Store` | Design folder; committed or not (default not); issue tracker command |
 
 No profile: after Gate 1, offer once to write what you found to
 `.claude/design-profile.md`, in the shape of
@@ -340,10 +340,13 @@ and time, notes) and set `meta.status` to match.
    **Save (recommended)** · **Keep in scratchpad only** · **Keep revising** ·
    **Cancel**.
 3. **Save** the bundled page as `system-<slug>-<stamp>.html` and the doc as
-   `.md` into the design folder (default `docs/design/`). `git add` only if the
+   `.md` into the profile's design folder, never the worktree's own `docs/design/`, which
+   is deleted after the merge. `git add` only if the
    profile says designs are committed.
 4. **Link** it in the issue if there is one (e.g. `gh issue comment <N> --body
    "System design (approved v<N>): <path>"`) — ask first, it is outward-facing.
+   The folder is gitignored, so a path alone is useless to a reviewer: include
+   the decision, the file list, the high risks and the tests.
 5. **Profile** — if there was none, offer once to write `.claude/design-profile.md`.
 6. **Build** in the order of the design's file lists.
 7. **Scope lock:** a file, table, event, endpoint, tool, config key or secret

@@ -32,7 +32,9 @@ flowchart TD
 The checklist is self-reported, and `/krisha-pr` ticks a box only on evidence. Still, check one or two claims per PR yourself:
 
 ```bash
-gh pr checkout <PR#>
+scripts/worktree.sh --pr <PR#>             # its own worktree, so your work is never touched
+# Read the diff before going on: the next line installs the PR's code.
+scripts/worktree.sh --pr <PR#> --venvs && cd .claude/worktrees/review-<PR#>
 scripts/verify.sh                          # or --full for DB/auth/compose changes
 
 # Tests-first: put the old implementation back, keep the new tests, and expect a failure.
@@ -61,7 +63,9 @@ cd evaluation && .venv/Scripts/python -m runner --filter S04 --runs 3
 | `.github/`, `scripts/ci/` | No `pull_request_target`, no PR text interpolated into `run:`, secrets only in `nightly.yml` |
 | Docs | Accurate against the code as it is today |
 
-Use `/code-review` and `/simplify` for general correctness and simplicity, and `/krisha-security` for auth, tools, prompts, RAG and money paths.
+For a large PR (`python scripts/ci/pr_size.py`), review the architecture first: service boundaries, a match with the approved design, and accidental changes. `/krisha-review` has the questions.
+
+Use `/code-review` for general correctness, and `/krisha-security` for auth, tools, prompts, RAG and money paths.
 
 ## 4. Rule 11 labels
 

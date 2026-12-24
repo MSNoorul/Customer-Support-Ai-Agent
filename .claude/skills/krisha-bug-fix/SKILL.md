@@ -1,7 +1,7 @@
 ---
 name: krisha-bug-fix
 description: >-
-  Fix a reported bug in the AI Customer Support Agent the project's way: confirm the bug from its GitHub issue, eval failure or incident; reproduce it FIRST as a failing test or eval case; find the root cause with path:line (or label it a hypothesis); get the plan approved (with krisha-system-design when auth, money, prompts or schema are involved); fix the minimum; keep the reproduction as a regression; verify; write the postmortem note when it came from an incident; then hand off to krisha-pr. Use for "/krisha-bug-fix", "fix issue #34", "this eval keeps failing", "the agent said a refund was approved when it wasn't", "fix what the runbook found". NOT for new features (see krisha-new-task), and NOT for security reviews of a diff (see krisha-security).
+  Fix a reported bug in the AI Customer Support Agent the project's way: confirm the bug from its GitHub issue, eval failure or incident; reproduce it FIRST as a failing test or eval case; find the root cause with path:line (or label it a hypothesis); get the plan approved (with krisha-system-design when auth, money, prompts or schema are involved); fix the minimum; keep the reproduction as a regression; write the postmortem note when it came from an incident; then hand off to krisha-pr. Use for "/krisha-bug-fix", "fix issue #34", "this eval keeps failing", "the agent said a refund was approved when it wasn't", "fix what the runbook found". NOT for new features (see krisha-new-task), and NOT for security reviews of a diff (see krisha-security).
 argument-hint: '[issue number | eval case id (e.g. S19-001) | short description of the bug]'
 ---
 
@@ -18,7 +18,7 @@ Gate 0  confirm      issue / eval / incident → one bug, in scope      → user
 Gate 1  reproduce    failing test or eval, failing for THIS reason    → show the red output
 Gate 2  root cause   path:line, or "hypothesis: …"                    → report
 Gate 3  plan         fix + regression + risks (design if sensitive)   → approval in words
-Gate 4  fix          minimum change → green → verify → evals 3×
+Gate 4  fix          minimum change → green
 Gate 5  close out    postmortem note (incidents) → krisha-walkthrough → krisha-pr
 ```
 
@@ -41,8 +41,9 @@ seed. Then restate it in one sentence and ask:
 
 Check that one issue exists. If the bug came from an eval or incident, offer
 to create one (`gh issue create --label bug`, body: Expected, Actual, Steps,
-Requirement IDs, Source) and create it only after approval. Branch:
-`git switch -c fix/<issue#>-<kebab> origin/main`.
+Requirement IDs, Source) and create it only after approval. Then make the
+worktree, `scripts/worktree.sh fix/<issue#>-<kebab>`, and work only inside it
+(krisha-new-task Gate 2 has the details, including the shared Docker stack).
 
 **Release blockers first.** If the bug is one of the defects in
 `docs/requirements.md` §8 (cross-customer read, duplicate refund, a fact not
@@ -99,12 +100,10 @@ approval in words.
    (`contracts/business-api.openapi.yaml` → `go generate ./internal/api`).
    Migrations are forward-only and new: never edit an applied migration.
 2. Re-run the reproduction and **show it green**.
-3. Run `scripts/verify.sh`. Add `--full` if the DB, auth, compose or
-   Dockerfiles changed. A SKIP is not a PASS.
-4. Evals: if agent paths changed or the reproduction is an eval case, run the
-   affected cases 3× on a real LLM (`python -m runner --filter <id>`), paced
-   for the free tier. Keep the summary for the PR.
-5. Run `/simplify` on the diff, then `/krisha-security` when a security or money path changed.
+3. Run the tests of every package you touched. If the reproduction is an eval
+   case, run it 3× on a real LLM (`python -m runner --filter <id>`), paced for
+   the free tier. `/krisha-pr` runs `scripts/verify.sh` and the wider evals
+   after the review, whose fixes would make an earlier run stale.
 
 **Never weaken a test to make it pass** (rule 11). If an existing test or
 eval looks wrong, stop. Explain why, with the requirement ID, and let the
@@ -117,7 +116,8 @@ maintainer decide. CI blocks an edited eval case without the
   (blameless: timeline, root cause, why it wasn't caught, the regression test,
   follow-ups) and link it in the PR. Update the runbook if a step was missing or wrong.
 - `/krisha-walkthrough` so the contributor can explain the fix.
-- Hand off: `/krisha-pr`. The PR body links `Closes #<issue>`, the requirement
+- Hand off: `/krisha-pr`, stage Raise. It runs the reviews (`/simplify`, architecture,
+  security) that fit the size of the fix. The PR body links `Closes #<issue>`, the requirement
   ID, the red-then-green output and the eval summary.
 
 ## Handoff report
@@ -131,8 +131,6 @@ First line: `done`, `blocked: <reason>`, or `needs-decision: <question>`.
 | Root cause | observed / code-read / hypothesis | `path:line` |
 | Plan approved | | the user's words |
 | Reproduction now green | | test output |
-| verify.sh | | `.verify-report.md` |
-| Evals 3× (if agent changed) | | runner summary |
 | Postmortem (if incident) | | path |
 
 ## Gotchas

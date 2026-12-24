@@ -36,7 +36,7 @@ any missing one is discovered from the code:
 | `## Screens` — per surface: where screens, shell/layout and shared components live | Gate 1.2 |
 | `## Data` — where the types live (proto, OpenAPI, TS types, ORM models, DB schema) and domain docs | Gate 1.3 |
 | `## Mockups` — frame size per surface, locale/currency/timezone for believable content | Gate 2.1 |
-| `## Store` — design folder (default `docs/design/`), whether designs are committed (default no) | Gate 3 |
+| `## Store` — design folder, whether designs are committed (default no) | Gate 3 |
 
 **No profile?** Discover the facts (Gate 1 reads them anyway): look for token
 sources such as `tailwind.config.*`, `globals.css` / `*.css` with `:root`
@@ -56,9 +56,11 @@ Where the profile and this skill disagree, the profile wins. `CLAUDE.md` /
    Gate 3, after a yes. Never `git add` it unless the profile says designs are
    committed.
 2. Never publish it to any host (Artifacts, gists, Drive) unless the user asks.
-3. **Every colour, font, radius and status comes from the surface's token
-   source.** No invented hex, no "close enough". A token the design needs but
-   the project lacks is noted in the mockup's notes panel, not invented.
+3. **Every colour comes from [frontend/palette.css](../../../frontend/palette.css)**,
+   the one palette for every surface. Copy its `:root` block into the mockup as it
+   is and use only `var(--…)`: no hex, `rgb()` or named colour anywhere else. Fonts and
+   radii come from the same file. A token the design needs but the palette lacks
+   is listed in the notes panel as "needs new token" and raised with the user, not invented.
 4. **Every field shown comes from a real type.** Mock data uses real field
    names and enum values. A field the type lacks is flagged "needs new field".
 
@@ -84,10 +86,8 @@ If a file contradicts the profile, the file wins; tell the user.
 
 ### 1.1 Tokens and fonts
 
-Read the surface's token source and re-check its known traps. Render every
-theme it defines, and only those. Use its own status/severity scales for state,
-never a new colour. Each surface has its own tokens even when palettes look
-alike — never copy a value from another surface.
+Read `frontend/palette.css` every time, including its usage comments. Render
+the themes it defines, and only those. Use its status colours for state.
 
 ### 1.2 Existing patterns
 
@@ -143,6 +143,12 @@ CHROME="<chrome or msedge path>"   # Windows: /c/Program Files/Google/Chrome/App
   --window-size=1600,1100 --screenshot="<scratchpad>/ui-check.png" "file:///<html path, forward slashes>"
 ```
 
+First check that no colour bypasses the palette. Outside the copied `:root` block this prints nothing:
+
+```bash
+grep -nEi '#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(|oklch\(' "<html path>" | grep -vE '^[0-9]+:\s*--'
+```
+
 Check: fonts loaded, nothing clipped or overflowing, no console errors (open it
 in a browser if unsure). Then show the user the full scratchpad path and a short
 summary: states covered, tokens used, fields used, gaps ("needs new field X",
@@ -153,8 +159,8 @@ summary: states covered, tokens used, fields used, gaps ("needs new field X",
 1. **Checkpoint** — AskUserQuestion: *"Save `<name>` to `<design folder>`?"* —
    **Save (recommended)** · **Keep in scratchpad only** · **Keep revising** ·
    **Cancel**. Saving over an existing file replaces it; say so.
-2. **Save** — copy the file into the profile's design folder (default
-   `docs/design/`, created if missing). `git add` only if the profile says
+2. **Save** — copy the file into the profile's design folder (created if missing), never
+   the worktree's own `docs/design/`. `git add` only if the profile says
    designs are committed.
 3. **Profile** — if there was no profile, offer once to write
    `.claude/design-profile.md` from what Gate 1 found.
@@ -164,7 +170,6 @@ summary: states covered, tokens used, fields used, gaps ("needs new field X",
 
 ## Gotchas
 
-- **A colour copied from another surface is close and wrong.** Read each token file.
 - **Tailwind projects:** the tokens are the theme config / CSS variables, not
   the utility class names. Map `bg-primary` back to its value.
 - **Spaces in paths** (e.g. a Windows username): quote every path in Bash.

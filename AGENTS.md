@@ -123,7 +123,8 @@ When adding a feature: reference the FR/NFR ID, add or update tests and eval cas
 
 [CONTRIBUTING.md](CONTRIBUTING.md) is the human guide. In short:
 
-- Branch `<type>/<issue#>-<name>`; Conventional Commits `type(scope): summary (#issue)`; squash merge.
+- One worktree per task: `scripts/worktree.sh <type>/<issue#>-<name>` creates `.claude/worktrees/<type>-<issue#>-<name>` and its branch. All worktrees share one Docker stack and database. Conventional Commits `type(scope): summary (#issue)`; squash merge.
+- `python scripts/ci/pr_size.py` says whether a change is large. Large changes get a simplification pass and an architecture review before the PR.
 - `scripts/verify.sh` (`--full` for DB/auth/compose changes) before every PR. Evals 3× for prompt, graph, LLM, guardrail, tool or eval-case changes.
 - Every PR fills `.github/pull_request_template.md`: requirement ID, evidence (screenshots/recording), Understanding, self-score, checklist. `pr-checks` enforces it; the maintainer scores it with [docs/contributing/pr-scoring.md](docs/contributing/pr-scoring.md) and **7/10 merges**.
 - CI and hooks: [docs/contributing/ci.md](docs/contributing/ci.md).

@@ -1,7 +1,7 @@
 ---
 name: krisha-review
 description: >-
-  Review and score a contributor's pull request to the AI Customer Support Agent as the maintainer: check CI and the pr-checks summary, audit the description and checklist, spot-check claims (re-run the new test against the old code to prove tests-first), review the diff against AGENTS.md rules 1–11 by path, run krisha-security on sensitive paths, decide which evals to run, apply the hard gates, score the five dimensions of docs/contributing/pr-scoring.md, and draft the review. Posts the review and the score/N label only after explicit approval. Use for "review PR 12", "score this PR", "is this mergeable", "/krisha-review 12". NOT for opening your own PR (see krisha-pr), and NOT for a security-only audit (see krisha-security).
+  Review and score a contributor's pull request to the AI Customer Support Agent as the maintainer: check CI and the pr-checks summary, audit the description and checklist, spot-check claims (re-run the new test against the old code to prove tests-first), review the diff against AGENTS.md rules 1–11 by path, evaluate the architecture (service boundaries, the approved design, accidental changes), run krisha-security on sensitive paths, decide which evals to run, apply the hard gates, score the five dimensions of docs/contributing/pr-scoring.md, and draft the review. Posts the review and the score/N label only after explicit approval. Use for "review PR 12", "score this PR", "is this mergeable", "/krisha-review 12". NOT for opening your own PR (see krisha-pr), and NOT for a security-only audit (see krisha-security).
 argument-hint: '<PR number> | --self'
 ---
 
@@ -15,7 +15,7 @@ drafts the review; the maintainer decides. **Nothing is posted, labelled or merg
 maintainer approves in words.**
 
 ```
-Gate 0 fetch ─ Gate 1 CI + description ─ Gate 2 spot-check claims ─ Gate 3 diff review by path
+Gate 0 fetch ─ Gate 1 CI + description ─ Gate 2 spot-check claims ─ Gate 3 architecture + diff by path
   ─ Gate 4 security + evals ─ Gate 5 hard gates + score ─ Gate 6 draft → approval → post
 ```
 
@@ -23,13 +23,14 @@ Questions to the maintainer: plain numbered text with lettered options and a rec
 
 ## Self mode (`--self`)
 
-`/krisha-review --self` is the contributor's pre-PR check (called by krisha-new-task Gate 5
-and krisha-bug-fix). It reviews the current branch against `origin/main` instead of a PR:
+`/krisha-review --self` is the contributor's pre-PR check (called by krisha-pr Gate 1). It reviews the current branch against `origin/main` instead of a PR:
 
-- Skip Gate 0 and Gate 1 (no PR, no CI yet). Read `.verify-report.md` instead, if present.
-- Run Gates 2–5 on `git diff origin/main...HEAD` plus uncommitted changes.
-- Output the findings and a **provisional** score with reasons, labelled "self-review, not the
-  maintainer's score". The contributor can use it as their Self-score.
+- Skip Gates 0 and 1 (no PR, no CI yet) and Gates 5 and 6 (the score is the maintainer's, and the
+  Self-score is the contributor's own).
+- Run Gate 3 always, Gate 4's security pass whenever its paths changed, and Gate 2's tests-first
+  check when `python scripts/ci/pr_size.py` says large. krisha-pr runs verify and evals afterwards.
+- Review `git diff origin/main...HEAD` plus uncommitted and new files.
+- Output the findings, with any hard gate that would fail first. No score.
 - Never post, label, push or comment anything in self mode.
 
 ## What CI already enforces (don't re-check; judge the rest)
@@ -54,8 +55,15 @@ Trap: a skipped job is green. If `changes` decided a job was unaffected but the 
 gh pr view $PR --json number,title,author,body,labels,files,headRefOid,baseRefName,isDraft,closingIssuesReferences
 gh pr checks $PR
 gh pr diff $PR --name-only
-gh pr checkout $PR          # into the current repo; use a worktree if you have local work
+# Its own worktree, so your work and the contributor's branch are never touched:
+scripts/worktree.sh --pr $PR
+cd ".claude/worktrees/review-$PR" && python ../../../scripts/ci/pr_size.py   # large or small, and why
 ```
+
+Work inside that worktree, but run the size check from the main folder's copy as shown: the PR
+could have changed its own. Read the diff before running any of its code or giving it an `.env`.
+Then `scripts/worktree.sh --pr $PR --venvs`, from the main folder, makes it testable. The script
+prints the clean-up command for when the review is done.
 
 A draft PR: ask whether to review anyway (`A) wait for ready (recommended) B) review now`).
 
@@ -75,10 +83,10 @@ A draft PR: ask whether to review anyway (`A) wait for ready (recommended) B) re
 
 Pick at least one claim and prove it.
 
-- **tests-first**: the new test must fail on the old code.
+- **tests-first**: the new test must fail on the old code. The restore step below throws away
+  uncommitted edits, so `git status --porcelain` must be empty first. If it isn't, commit or stop.
   ```bash
   git diff --name-only origin/main...HEAD           # split into tests vs implementation
-  git stash -u                                       # if you have local changes
   git checkout origin/main -- <implementation files>
   <run only the new test>                            # expect FAIL, for the expected reason
   git checkout HEAD -- <implementation files>        # restore
@@ -91,7 +99,29 @@ Pick at least one claim and prove it.
 - **understanding**: compare the author's explanation to the code. A wrong explanation is a
   learning moment: put a question in "Questions for the author", don't just mark it down.
 
-## Gate 3: Diff review by path
+## Gate 3: Architecture, then the diff by path
+
+### 3.1 Architecture review
+
+Accidental changes: every PR. The other questions: when `pr_size.py` says large, or a boundary moves.
+
+Read `docs/architecture.md` §1 and the profile's *Architecture rules*, then answer each with a
+`path:line` or "checked, fine":
+
+| Question | A finding looks like |
+|---|---|
+| **Boundaries.** Is each piece in the service and package that owns it? | A Go domain reading another's table; the orchestrator holding a business rule; a cross-database query |
+| **Decisions.** Does business-api still decide, and the LLM only propose? | Eligibility or a threshold in a prompt or graph node |
+| **Design match.** Does the diff match the approved design (on the issue, or in the profile's design folder)? | A file, table, endpoint, tool or config key the design doesn't name; a promised one missing |
+| **Accidental changes.** Can every changed file be explained by the issue? | Reformatted neighbours, a deleted function, a debug print, a stray config or dependency, a behaviour change nobody mentioned |
+| **Callers.** Does everything that uses the changed code still work? | A caller found by grep that the diff didn't update |
+| **State and failure.** Several replicas, a slow dependency, the same request twice? | State in process memory; no timeout; a write without a constraint |
+| **Simplicity.** Is there a smaller design that meets the same acceptance criteria? | A layer or option with one user |
+
+No approved design on a non-trivial PR is itself a finding. A decision with trade-offs needs an ADR.
+For accidental changes, ask what it was for before calling it wrong; name the file either way.
+
+### 3.2 Diff by path
 
 Read every changed file. Use this map to pick checks:
 
@@ -168,8 +198,10 @@ green: `gh pr merge $PR --squash --delete-branch`. Ask before merging, even at 1
 
 - **Self-score vs review score** differing by 3+ points is worth a sentence in the review: it
   usually means the requirement or "production grade" was understood differently.
-- **Reviewing the wrong code.** `gh pr checkout` leaves you on the PR branch. Return to your
-  branch afterwards, and never commit review experiments to the contributor's branch.
+- **Reviewing the wrong code.** Run everything from `.claude/worktrees/review-<PR#>`, and never commit
+  review experiments to the contributor's branch.
+- **This review changes nothing by itself.** Don't run `/simplify` on someone's PR: it edits files.
+  Report the simplification as a finding.
 - **Free-tier eval flakes** (429/503) are re-runs, not failures. Say which.
 - **Labels are a gate.** Adding `eval-change-approved` is a review decision that needs a stated reason.
 
