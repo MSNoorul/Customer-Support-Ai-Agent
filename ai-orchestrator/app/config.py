@@ -29,6 +29,10 @@ class Settings(BaseSettings):
     router_model: str = "claude-haiku-5-5"
     reply_model: str = "claude-sonnet-5-5"
 
+    # Embeddings for the knowledge base (ADR-0011). Changing the model means loading it again.
+    embedding_provider: Literal["gemini", "fake"] = "fake"
+    embedding_model: str = "gemini-embedding-2"
+
     # Run limits (NFR-11, NFR-20, ADR-0009). All LLM calls in a run share one deadline so the
     # fallback reply arrives within 10 s when the provider is down.
     llm_deadline_seconds: float = 8.0
@@ -38,6 +42,17 @@ class Settings(BaseSettings):
     stale_run_seconds: float = 45.0
     daily_llm_budget_usd: Decimal = Decimal("2.00")
     history_messages: int = 20
+
+    @model_validator(mode="after")
+    def embedding_provider_is_complete(self) -> "Settings":
+        if self.embedding_provider == "gemini":
+            if not self.gemini_api_key:
+                raise ValueError("GEMINI_API_KEY is required when EMBEDDING_PROVIDER=gemini")
+            if not self.embedding_model.startswith("gemini-embedding-"):
+                raise ValueError(
+                    f"EMBEDDING_MODEL={self.embedding_model} is not a gemini-embedding-* model"
+                )
+        return self
 
     @model_validator(mode="after")
     def llm_provider_is_complete(self) -> "Settings":

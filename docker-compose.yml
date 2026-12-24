@@ -142,8 +142,31 @@ services:
         limits:
           memory: 128M
 
+  # Loads knowledge-base/ into the KB tables. Run it after a policy changes:
+  #   docker compose --profile dev run --rm kb-ingest
+  kb-ingest:
+    profiles: ["dev"]
+    image: ai-support/ai-orchestrator:dev
+    command: ["python", "-m", "app.rag.ingest", "/knowledge-base", "--prune"]
+    environment:
+      DATABASE_URL: postgresql://ai_app:${AI_DB_PASSWORD:-ai_dev}@postgres:5432/aisupport
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-fake}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-gemini-embedding-2}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    volumes:
+      - ./knowledge-base:/knowledge-base:ro
+    depends_on:
+      migrate-ai:
+        condition: service_completed_successfully
+    restart: "no"
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
   ai-orchestrator:
     build: ./ai-orchestrator
+    image: ai-support/ai-orchestrator:dev
     environment:
       DATABASE_URL: postgresql://ai_app:${AI_DB_PASSWORD:-ai_dev}@postgres:5432/aisupport
       BUSINESS_API_URL: http://business-api:8080

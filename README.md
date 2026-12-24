@@ -91,7 +91,7 @@ scripts/                   verify.sh (local pre-PR check), CI gate scripts
 .claude/                   krisha-* skills and hooks for Claude Code
 ```
 
-Folders for `frontend/`, `simulator/` and `knowledge-base/` arrive in the versions that need them ([roadmap](docs/roadmap.md)).
+`knowledge-base/` holds the policies for RAG ([format](knowledge-base/README.md)). Folders for `frontend/` and `simulator/` arrive in the versions that need them ([roadmap](docs/roadmap.md)).
 
 ## Documentation
 
@@ -104,7 +104,7 @@ Folders for `frontend/`, `simulator/` and `knowledge-base/` arrive in the versio
 | [docs/api-contracts.md](docs/api-contracts.md) | Conventions, error codes, orchestrator API and SSE events, tool registry, domain events |
 | [contracts/business-api.openapi.yaml](contracts/business-api.openapi.yaml) | Business API contract |
 | [docs/security.md](docs/security.md) | Trust boundaries, threat → control → test matrix, PII handling |
-| [docs/adr/](docs/adr/) | Architecture decisions 0001–0010 |
+| [docs/adr/](docs/adr/) | Architecture decisions 0001–0011 |
 | [docs/roadmap.md](docs/roadmap.md) | Goals, modules, version ladder v0.1 → v2.1 with architecture per version, feature cards |
 | [docs/hosting.md](docs/hosting.md) | Hosting options by stage and cost: local, free tier, ≤ $10/month |
 | [docs/simulation.md](docs/simulation.md) | Simulating production: seeded states, synthetic customers, event chaos, fault injection |
