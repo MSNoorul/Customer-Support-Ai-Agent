@@ -1,7 +1,7 @@
 """Is this change large? Large changes get /simplify and the architecture review before a PR.
 
-Large means any of: over 400 changed lines, over 10 files, more than one service, or a
-sensitive path (auth, money, prompts and agent behaviour, migrations) at any size.
+Large means any of: over MAX_LINES changed lines, over MAX_FILES files, more than one service,
+or a sensitive path (auth, money, prompts and agent behaviour, migrations) at any size.
 Generated code and lock files don't count.
 
 Usage:  python scripts/ci/pr_size.py [--base origin/main]
@@ -17,6 +17,8 @@ import re
 import subprocess
 from pathlib import Path
 
+from check_pr import AGENT_PATHS
+
 MAX_LINES = 400
 MAX_FILES = 10
 SERVICES = {
@@ -25,10 +27,10 @@ SERVICES = {
     "frontend/customer-chat/": "customer-chat",
     "frontend/operations-dashboard/": "operations-dashboard",
 }
+# Eval cases need evals (check_pr.py) but not an architecture review, so only the agent's code counts here.
+AGENT_CODE = (*(p for p in AGENT_PATHS if p.startswith("ai-orchestrator/")), "ai-orchestrator/app/rag/")
 SENSITIVE_RE = re.compile(
-    r"/auth/|/migrations/"
-    r"|^ai-orchestrator/app/(?:prompts|graphs|llm|guardrails|tools|rag)/"
-    r"|^backend/business-api/internal/[^/]*(?:refund|payment|cancel|compensation)",
+    r"/auth/|/migrations/|^backend/business-api/internal/.*(?:refund|payment|cancel|compensation)"
 )
 GENERATED_RE = re.compile(r"\.gen\.go$|(?:^|/)(?:go\.sum|package-lock\.json|pnpm-lock\.yaml|uv\.lock)$")
 
@@ -45,7 +47,9 @@ def classify(files: list[tuple[str, int]]) -> list[str]:
     services = sorted({name for path, _ in counted for prefix, name in SERVICES.items() if path.startswith(prefix)})
     if len(services) > 1:
         reasons.append(f"touches {len(services)} services: {', '.join(services)}")
-    reasons += [f"sensitive path: {path}" for path, _ in counted if SENSITIVE_RE.search(path)]
+    reasons += [
+        f"sensitive path: {path}" for path, _ in counted if path.startswith(AGENT_CODE) or SENSITIVE_RE.search(path)
+    ]
     return reasons
 
 

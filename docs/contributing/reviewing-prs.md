@@ -32,9 +32,9 @@ flowchart TD
 The checklist is self-reported, and `/krisha-pr` ticks a box only on evidence. Still, check one or two claims per PR yourself:
 
 ```bash
-# A separate worktree, so your own work is never touched
-git fetch origin "+pull/<PR#>/head:refs/review/<PR#>"
-git worktree add --detach .claude/worktrees/review-<PR#> refs/review/<PR#> && cd .claude/worktrees/review-<PR#>
+scripts/worktree.sh --pr <PR#>             # its own worktree, so your work is never touched
+# Read the diff before going on: the next line installs the PR's code.
+scripts/worktree.sh --pr <PR#> --venvs && cd .claude/worktrees/review-<PR#>
 scripts/verify.sh                          # or --full for DB/auth/compose changes
 
 # Tests-first: put the old implementation back, keep the new tests, and expect a failure.

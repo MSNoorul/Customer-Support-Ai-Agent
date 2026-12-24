@@ -1,7 +1,7 @@
 ---
 name: krisha-new-task
 description: >-
-  Start and carry a piece of work on the AI Customer Support Agent from idea to a PR-ready worktree, the project's way: classify it, find or create the GitHub issue with requirement IDs, create a worktree, design first (krisha-system-design / krisha-ui-design) with approval in words, write the failing test or eval case first and see it fail for the expected reason, implement the minimum, run scripts/verify.sh and evals 3×, walk through, then hand off to krisha-pr for the review and the PR. Called by krisha-pr to start work; also works on its own. Use for "/krisha-new-task", "start issue #12", "build FR-12", "work on the RAG feature card", "add a tool for X". NOT for fixing a reported bug (see krisha-bug-fix), and NOT for opening the PR itself (see krisha-pr).
+  Start and carry a piece of work on the AI Customer Support Agent from idea to a PR-ready worktree, the project's way: classify it, find or create the GitHub issue with requirement IDs, create a worktree, design first (krisha-system-design / krisha-ui-design) with approval in words, write the failing test or eval case first and see it fail for the expected reason, implement the minimum, walk through, then hand off to krisha-pr for the review, verify, evals and the PR. Called by krisha-pr to start work; also works on its own. Use for "/krisha-new-task", "start issue #12", "build FR-12", "work on the RAG feature card", "add a tool for X". NOT for fixing a reported bug (see krisha-bug-fix), and NOT for opening the PR itself (see krisha-pr).
 argument-hint: '[issue number | requirement ID | short description of the feature]'
 ---
 
@@ -20,8 +20,8 @@ Gate 0  classify      type + trivial/non-trivial          → confirm with the u
 Gate 1  issue         find or draft the issue             → user approves before gh issue create
 Gate 2  worktree      .claude/worktrees/<type>-<issue#>-…  → report
 Gate 3  design        system/ui design or "skipped: why"   → approval in words
-Gate 4  build         red → green → refactor → verify → evals
-Gate 5  handoff       krisha-walkthrough → krisha-pr (review, evidence, PR)
+Gate 4  build         red → green → refactor
+Gate 5  handoff       krisha-walkthrough → krisha-pr (review, verify, evals, PR)
 ```
 
 Questions go as plain numbered text with lettered options and a
@@ -103,10 +103,7 @@ database, so only one can run the stack at a time. Before
 | Both | Both. They are reviewed together on one page |
 | Trivial | Write `Design skipped: <reason>` in the issue |
 
-Screens take their colours only from `frontend/palette.css`.
-
-Designs are saved in the **main folder's** `docs/design/`, so they outlive the
-worktree. That folder is gitignored, so also offer to post the approved design's
+Designs are saved outside the worktree and gitignored, so also offer to post the approved design's
 summary on the issue, where the reviewer can check the diff against it.
 
 No code until the design is **approved in words**. "Looks fine" about a
@@ -133,12 +130,10 @@ Learning mode is the contributor's choice. Offer it once:
 3. **Migrations**: a new forward-only `NNNNNN_name.up.sql`. Never edit an applied migration.
 4. **Green.** Implement the minimum. Re-run, and show the pass.
 5. **Refactor** with the tests green. Remove scaffolding and debug prints.
-6. **Verify.** Run `scripts/verify.sh`. Use `--full` if the change touched the
-   DB, auth, compose or Dockerfiles. Read `.verify-report.md`; a SKIP is not a PASS.
-7. **Evals**, if `ai-orchestrator/app/{prompts,graphs,llm,guardrails,tools}` or
-   `evaluation/scenarios` changed: run on the stack with a real LLM, 3 runs per
-   case, paced for the free tier (`python -m runner --filter <id>`). Keep the
-   summary for the PR.
+6. Run the tests of every package you touched, and the eval case you wrote, if
+   any (`python -m runner --filter <id>`). The whole suite (`scripts/verify.sh`)
+   and the full 3× evals come in `/krisha-pr`, after the review: its fixes would
+   make an earlier run stale.
 
 Check against the rules as you go: the LLM proposes and business-api decides
 (1); facts only from this run's tools (2); the user's JWT on tool calls (3);
@@ -149,7 +144,7 @@ no PII in logs (9); the run budget (10); never weaken a test (11).
 
 1. `/krisha-walkthrough`. The contributor should be able to explain every file.
 2. Hand off to `/krisha-pr`, stage Raise. It reviews the change (with `/simplify`
-   and the architecture review when it's large), collects evidence, runs the
+   and the architecture review when it's large), runs verify and evals, collects evidence, runs the
    understanding quiz and opens the PR. Don't run those reviews here as well.
 
 ## Handoff report
@@ -163,8 +158,6 @@ First line: `done`, `blocked: <reason>`, or `needs-decision: <question>`.
 | Design approved / skipped | | doc path or reason |
 | Test seen failing first | | the failing line |
 | Now passing | | test output |
-| verify.sh (fast / full) | | `.verify-report.md` |
-| Evals 3× (if agent changed) | | runner summary |
 | Scaffolding removed | | `git diff --stat` |
 
 ## Gotchas

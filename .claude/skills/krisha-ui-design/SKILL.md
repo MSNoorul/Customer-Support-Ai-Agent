@@ -36,7 +36,7 @@ any missing one is discovered from the code:
 | `## Screens` — per surface: where screens, shell/layout and shared components live | Gate 1.2 |
 | `## Data` — where the types live (proto, OpenAPI, TS types, ORM models, DB schema) and domain docs | Gate 1.3 |
 | `## Mockups` — frame size per surface, locale/currency/timezone for believable content | Gate 2.1 |
-| `## Store` — design folder (default `docs/design/`), whether designs are committed (default no) | Gate 3 |
+| `## Store` — design folder, whether designs are committed (default no) | Gate 3 |
 
 **No profile?** Discover the facts (Gate 1 reads them anyway): look for token
 sources such as `tailwind.config.*`, `globals.css` / `*.css` with `:root`
@@ -86,10 +86,8 @@ If a file contradicts the profile, the file wins; tell the user.
 
 ### 1.1 Tokens and fonts
 
-Read the surface's token source and re-check its known traps. Render every
-theme it defines, and only those. Use its own status/severity scales for state,
-never a new colour. Both surfaces
-share `frontend/palette.css`; read it every time, including its usage comments.
+Read `frontend/palette.css` every time, including its usage comments. Render
+the themes it defines, and only those. Use its status colours for state.
 
 ### 1.2 Existing patterns
 
@@ -161,8 +159,8 @@ summary: states covered, tokens used, fields used, gaps ("needs new field X",
 1. **Checkpoint** — AskUserQuestion: *"Save `<name>` to `<design folder>`?"* —
    **Save (recommended)** · **Keep in scratchpad only** · **Keep revising** ·
    **Cancel**. Saving over an existing file replaces it; say so.
-2. **Save** — copy the file into the profile's design folder, `docs/design/` in
-   the **main folder**, not the worktree (created if missing). `git add` only if the profile says
+2. **Save** — copy the file into the profile's design folder (created if missing), never
+   the worktree's own `docs/design/`. `git add` only if the profile says
    designs are committed.
 3. **Profile** — if there was no profile, offer once to write
    `.claude/design-profile.md` from what Gate 1 found.
@@ -172,7 +170,6 @@ summary: states covered, tokens used, fields used, gaps ("needs new field X",
 
 ## Gotchas
 
-- **A colour picked by eye is close and wrong.** Copy the names and values from `frontend/palette.css`.
 - **Tailwind projects:** the tokens are the theme config / CSS variables, not
   the utility class names. Map `bg-primary` back to its value.
 - **Spaces in paths** (e.g. a Windows username): quote every path in Bash.

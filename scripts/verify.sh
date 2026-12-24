@@ -90,7 +90,16 @@ else
 fi
 
 # --- Stack smoke --------------------------------------------------------------------
-if (( FULL )); then
+# All worktrees share one stack. Don't replace the containers another worktree is running.
+stack_owner() {
+  docker ps --filter label=com.docker.compose.project=ai-support \
+    --format '{{.Label "com.docker.compose.project.working_dir"}}' 2>/dev/null | head -n 1 | tr '\\' '/'
+}
+OWNER="$(if (( FULL )); then stack_owner; fi)"
+if [[ -n "$OWNER" && ! "$OWNER" -ef "$ROOT" ]]; then
+  echo "The stack is running from $OWNER. Stop it there first: docker compose stop"
+  ROWS+=("| stack smoke | FAIL: the stack is running from $OWNER |"); FAILED=1
+elif (( FULL )); then
   step "stack: compose up --wait" docker compose up -d --build --wait --wait-timeout 300
   step "stack: business-api ready" curl -fsS "http://localhost:${BUSINESS_API_HOST_PORT:-8090}/readyz"
   step "stack: orchestrator ready" curl -fsS "http://localhost:${AI_ORCHESTRATOR_HOST_PORT:-8000}/readyz"

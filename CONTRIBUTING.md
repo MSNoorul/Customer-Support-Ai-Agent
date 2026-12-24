@@ -108,7 +108,7 @@ PRs are squash-merged, so the PR title becomes the commit on `main`.
 
 ## 5. Open the PR
 
-Run **`/krisha-pr`** in your worktree. It reviews the change first. A **large** one (over 400 changed lines, over 10 files, more than one service, or any auth, money, prompt or migration path; `python scripts/ci/pr_size.py` tells you) also gets `/simplify` and an architecture review. Then it runs verify, asks for your evidence, quizzes you on the change (you answer in your own words) and fills in the [PR template](.github/pull_request_template.md). It ticks a checkbox only when it has seen the evidence for it. It opens the PR as a **draft**. Drag your screenshots or recording into the description, then mark it ready.
+Run **`/krisha-pr`** in your worktree. It reviews the change first. A **large** one (`python scripts/ci/pr_size.py` tells you, and why) also gets `/simplify` and an architecture review. Then it runs verify, asks for your evidence, quizzes you on the change (you answer in your own words) and fills in the [PR template](.github/pull_request_template.md). It ticks a checkbox only when it has seen the evidence for it. It opens the PR as a **draft**. Drag your screenshots or recording into the description, then mark it ready.
 
 Every PR needs:
 

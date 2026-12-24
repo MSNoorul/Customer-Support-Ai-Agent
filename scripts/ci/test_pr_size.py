@@ -37,10 +37,16 @@ def test_two_services_are_large():
         "backend/business-api/migrations/000009_x.up.sql",
         "backend/business-api/internal/refunds/create.go",
         "backend/business-api/internal/payments/webhook.go",
+        "backend/business-api/internal/orders/cancel.go",
+        "ai-orchestrator/app/rag/search.py",
     ],
 )
 def test_sensitive_path_is_large_at_any_size(path):
     assert classify([(path, 1)]) == [f"sensitive path: {path}"]
+
+
+def test_eval_case_alone_is_small():
+    assert classify([("evaluation/scenarios/orders/S01-009-new.yaml", 30)]) == []
 
 
 def test_generated_and_lock_files_do_not_count():

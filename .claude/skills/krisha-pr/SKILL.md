@@ -95,9 +95,8 @@ python scripts/ci/pr_size.py      # "large" or "small", with the reasons
 | **small** | `/krisha-review --self` (quick: the diff against AGENTS.md rules and for accidental changes) |
 | **large** | `/simplify`, then `/krisha-review --self` with its full architecture review |
 
-Large means over 400 changed lines, over 10 files, more than one service, or any auth, money,
-prompt/agent or migration path. The script decides; don't argue it down. Auth, tools, prompts, RAG
-and money paths also get `/krisha-security`.
+The script decides; don't argue it down. krisha-review runs the security pass itself when the
+change needs one.
 
 1. Commit the work before `/simplify`, so its edits are a separate diff the contributor can read
    and undo. Show that diff. Undo anything that changes behaviour or leaves the approved design.
@@ -130,7 +129,8 @@ Agent paths are the same as `AGENT_PATHS` in `scripts/ci/check_pr.py`:
 If any changed: the evals must have run **3 times** (`--runs 3`, the default) on the real model.
 Contributors use their own free Gemini key (`LLM_PROVIDER=gemini` in `.env`).
 
-1. Ask whether they already ran them. If yes, ask them to paste the runner summary. If no, offer
+1. Ask whether they already ran them **after the last commit that touched an agent path**. If yes,
+   ask them to paste the runner summary. An older summary describes other code. If no, offer
    to run them: `docker compose --profile dev run --rm seed-dev` once, then
    `cd evaluation && .venv/Scripts/python -m runner --filter <ids>` (on Linux/macOS: `.venv/bin/`). Pace runs, because the free tier
    returns 429 on bursts.

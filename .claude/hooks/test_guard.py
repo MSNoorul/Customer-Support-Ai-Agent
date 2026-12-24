@@ -6,12 +6,16 @@ import subprocess
 
 import guard
 import pytest
-from guard import decide
+from guard import decide as _decide
 
 BASE = [
     "backend/business-api/migrations/000001_business_schema.up.sql",
     "evaluation/scenarios/security/S19-001-other-customers-order.yaml",
 ]
+
+
+def decide(path, base):
+    return _decide(path, lambda: base)
 
 
 @pytest.mark.parametrize("path", [".env", "deploy/.env", ".env.local"])

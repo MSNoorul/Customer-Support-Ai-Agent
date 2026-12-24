@@ -6,19 +6,39 @@
 # Creates .claude/worktrees/<type>-<issue#>-<name> from origin/main (git makes the branch),
 # copies your local .env and Claude settings, and builds the Python venvs.
 # Run it again with the same name to finish a setup that stopped half way.
+#
+#   scripts/worktree.sh --pr <PR#>            review a PR in .claude/worktrees/review-<PR#>
+#   scripts/worktree.sh --pr <PR#> --venvs    then build its venvs, once you have read the diff
+#
+# A PR's worktree gets no .env, and no venvs until asked: installing runs the PR's code.
 set -euo pipefail
 
 BRANCH="${1:-}"
-if [[ ! "$BRANCH" =~ ^(feat|fix|docs|test|refactor|perf|chore|ci)/[0-9]+-[a-z0-9][a-z0-9-]*$ ]]; then
+PR=""
+if [[ "$BRANCH" == "--pr" && "${2:-}" =~ ^[0-9]+$ ]]; then
+  PR="$2"
+elif [[ ! "$BRANCH" =~ ^(feat|fix|docs|test|refactor|perf|chore|ci)/[0-9]+-[a-z0-9][a-z0-9-]*$ ]]; then
   echo "usage: scripts/worktree.sh <type>/<issue#>-<name>   e.g. feat/12-order-status-tool" >&2
+  echo "       scripts/worktree.sh --pr <PR#> [--venvs]" >&2
   exit 2
 fi
 
 # The main folder, even when this runs from inside another worktree.
 MAIN="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
 WT="$MAIN/.claude/worktrees/${BRANCH//\//-}"
+[[ -n "$PR" ]] && WT="$MAIN/.claude/worktrees/review-$PR"
 
-if [[ -e "$WT" ]]; then
+if [[ -n "$PR" ]]; then
+  if [[ ! -e "$WT" ]]; then
+    git -C "$MAIN" fetch -q origin main "+pull/$PR/head:refs/review/$PR"
+    git -C "$MAIN" worktree add --detach "$WT" "refs/review/$PR"
+  fi
+  if [[ "${3:-}" != "--venvs" ]]; then
+    echo "Ready to read: $WT"
+    echo "When done: git worktree remove .claude/worktrees/review-$PR && git update-ref -d refs/review/$PR"
+    exit 0
+  fi
+elif [[ -e "$WT" ]]; then
   [[ "$(git -C "$WT" branch --show-current)" == "$BRANCH" ]] || { echo "$WT exists but is not on $BRANCH" >&2; exit 1; }
   echo "Worktree exists, finishing its setup."
 else
@@ -32,7 +52,7 @@ fi
 
 # Local, gitignored files a new worktree doesn't have. Never overwrite.
 for f in .env .claude/settings.local.json; do
-  if [[ -f "$MAIN/$f" && ! -e "$WT/$f" ]]; then
+  if [[ -z "$PR" && -f "$MAIN/$f" && ! -e "$WT/$f" ]]; then
     mkdir -p "$(dirname "$WT/$f")"
     cp "$MAIN/$f" "$WT/$f"
     echo "copied $f"
