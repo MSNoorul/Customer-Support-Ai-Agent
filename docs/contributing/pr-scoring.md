@@ -66,6 +66,10 @@ This is the dimension that most often keeps a PR below 7.
 | 5–6 | Works, but not production grade yet | Changes requested. The review names the 1–3 changes that would move it to 7+ |
 | 0–4 | Wrong direction or too big | Close or split. Start from `/krisha-system-design` and agree on the design in the issue first |
 
+## Topics to study
+
+When a PR scores **below 7 or fails a hard gate**, the review also suggests 1–3 topics from [concepts.md](concepts.md). Each one must match a finding in that PR through the concept's **Suggest when** line. If nothing matches, the review says so and names the concept to add. A PR at 7 or more gets no topics.
+
 ## Docs-only and CI-only PRs
 
 Same five dimensions, read differently:
@@ -90,5 +94,7 @@ Same five dimensions, read differently:
 | Evidence and understanding | 1 | Understanding doesn't mention what happens when JWKS is down |
 
 **To reach 7+** (or to make it stronger): 1. … 2. …
+**Topics to study** (only below 7 or on a failed hard gate):
+- [Concept](https://github.com/MSNoorul/Customer-Support-Ai-Agent/blob/main/docs/contributing/concepts.md#concept): `path/to/file:42` <what this PR missed>. Read: <the concept's "In this repo" or "Read" link>
 **Questions for the author**: 1. … 2. …
 ```
