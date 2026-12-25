@@ -1,0 +1,2314 @@
+<!DOCTYPE html>
+<!--
+  system-design review page.
+
+  Copy to the session scratchpad as system-design-<slug>.html, then replace ONLY
+  the JSON inside <script id="design">. The page renders four tabs from it:
+  Architecture, API, Database, Review. Never edit the renderer per design, never
+  commit the copy, never publish it. The JSON below is a schema example: every
+  key it shows is one the renderer reads. Omit a key and its block disappears.
+
+  Colours are neutral tokens on :root; a profile may swap them for its own. Diagrams are
+  Mermaid 11 with the ELK layout; the same Mermaid source goes in the .md doc,
+  where GitHub renders it too.
+-->
+<html lang="en" style="color-scheme: light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>System design</title>
+<style>
+  :root {
+    --bg: oklch(0.985 0.003 70); --fg: oklch(0.15 0.01 50); --card: oklch(1 0 0);
+    --muted: oklch(0.94 0.005 60); --border: oklch(0.90 0.008 60); --primary: oklch(0.58 0.12 55);
+    --p1: oklch(0.52 0.24 25); --p2: oklch(0.60 0.20 55); --p3: oklch(0.55 0.15 85);
+    --ok: oklch(0.55 0.14 150); --info: oklch(0.55 0.12 250);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.5 Inter, system-ui, sans-serif; }
+  main { max-width: 1280px; margin: 0 auto; padding: 20px 24px 60px; }
+  a { color: var(--primary); }
+  h1 { font-size: 22px; margin: 0; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--primary); margin: 22px 0 8px; }
+  h3 { font-size: 14px; margin: 0 0 6px; }
+  .dim { color: color-mix(in oklch, var(--fg) 62%, transparent); font-size: 13px; }
+  .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+  .pick { border-left: 4px solid var(--primary); }
+  .badge, .pill { display: inline-block; border-radius: 999px; font-size: 11px; font-weight: 700; padding: 1px 9px; border: 1px solid currentColor; white-space: nowrap; }
+  .pill { border-radius: 5px; min-width: 52px; text-align: center; }
+  .NEW, .pass, .CONFIRMED-ok, .ready { color: var(--ok); }
+  .MODIFY, .MOD, .warn, .conditions, .PLAUSIBLE { color: var(--p2); }
+  .DELETE, .fail, .high, .blocker, .not-ready, .CONFIRMED { color: var(--p1); }
+  .medium { color: var(--p2); } .low, .na, .UNCHANGED { color: var(--p3); }
+  .GET { color: var(--ok); } .POST, .RPC { color: var(--info); } .PUT, .PATCH { color: var(--p2); }
+  .EVENT, .WORKER, .WATCH { color: var(--primary); }
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin: 18px 0 0; position: sticky; top: 0; background: var(--bg); z-index: 5; }
+  .tab { padding: 10px 16px; cursor: pointer; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; border-bottom: 3px solid transparent; }
+  .tab[aria-selected=true] { border-color: var(--primary); color: var(--primary); }
+  .tab .n { font-weight: 400; opacity: .7; margin-left: 4px; }
+  section[role=tabpanel] { display: none; padding-top: 6px; }
+  section[role=tabpanel].on { display: block; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 12px 0; }
+  .chip { border: 1px solid var(--border); background: var(--card); color: inherit; border-radius: 999px; padding: 3px 12px; cursor: pointer; font: inherit; font-size: 12px; }
+  .chip.on { background: var(--primary); color: var(--bg); border-color: var(--primary); }
+  input[type=search] { border: 1px solid var(--border); background: var(--card); color: inherit; border-radius: 8px; padding: 5px 10px; font: inherit; min-width: 260px; }
+  details { background: var(--card); border: 1px solid var(--border); border-radius: 10px; margin: 8px 0; }
+  details > summary { cursor: pointer; padding: 10px 14px; list-style: none; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  details > summary::-webkit-details-marker { display: none; }
+  details[open] > summary { border-bottom: 1px solid var(--border); }
+  details > .body { padding: 12px 14px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 4px 0 8px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { background: var(--muted); font-weight: 600; }
+  code, pre { font: 12px/1.45 "JetBrains Mono", ui-monospace, monospace; }
+  code { background: var(--muted); padding: 1px 4px; border-radius: 4px; }
+  pre { background: var(--muted); padding: 10px; border-radius: 8px; overflow: auto; margin: 4px 0 8px; }
+  pre.flowtext { line-height: 1.6; font-size: 12.5px; margin: 0; }
+  details.sub { background: var(--bg); margin: 10px 0; }
+  details.sub > summary::before { content: "▸"; color: var(--primary); }
+  details.sub[open] > summary::before { content: "▾"; }
+  pre.flowtext .badge { font-size: 10px; padding: 0 6px; }
+  .diagram { position: relative; }
+  .diagram .mermaid { overflow: auto; text-align: center; min-height: 60px; }
+  .diagram .tools { position: absolute; top: 10px; right: 10px; display: flex; gap: 6px; }
+  .btn { border: 1px solid var(--border); background: var(--card); color: inherit; border-radius: 6px; padding: 2px 9px; cursor: pointer; font-size: 12px; }
+  .modal { position: fixed; inset: 0; background: var(--bg); z-index: 50; display: none; padding: 16px; }
+  .modal.on { display: block; } .modal .mermaid { height: calc(100vh - 60px); overflow: auto; }
+  .kv { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; font-size: 13px; }
+  .kv dt { color: color-mix(in oklch, var(--fg) 62%, transparent); } .kv dd { margin: 0; }
+  .score { font-size: 22px; font-weight: 700; }
+  .banner { padding: 12px 16px; border-radius: 10px; border: 2px solid currentColor; font-weight: 600; margin: 12px 0; }
+  .banner span { color: var(--fg); font-weight: 400; }
+  .hidden { display: none !important; }
+  .switchbar { display: flex; align-items: center; gap: 14px; padding: 12px 28px; background: var(--card); border-bottom: 1px solid var(--border); }
+  .switch { display: inline-flex; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+  .switch button { border: 0; background: var(--card); color: inherit; padding: 8px 18px; font: inherit; font-weight: 600; cursor: pointer; }
+  .switch button.on { background: var(--primary); color: var(--card); }
+  .uiframe { display: block; width: 100%; height: calc(100vh - 60px); border: 0; }
+  details.risk.is-blocker { border-left: 4px solid var(--p1); }
+  .q { margin: 0 0 12px; } .q p { margin: 2px 0; } .q ol, .q ul { margin: 2px 0; padding-left: 20px; }
+  .ql { font-weight: 700; margin-bottom: 2px; }
+  .condition { margin-top: 10px; padding: 8px 12px; border-radius: 8px; background: color-mix(in oklch, var(--p1) 10%, var(--card)); color: var(--p1); font-weight: 600; }
+</style>
+</head>
+<body>
+<main id="app"></main>
+<div class="modal" id="modal"><div class="row"><b id="modal-title"></b><button class="btn" id="modal-close">Close (Esc)</button></div><div class="mermaid" id="modal-body"></div></div>
+
+<script type="application/json" id="design">
+{
+ "meta": {
+  "title": "Policy answers with citations (RAG)",
+  "status": "APPROVED",
+  "version": 3,
+  "issue": 10,
+  "types": [
+   "feature",
+   "agent",
+   "infra"
+  ],
+  "tier": "full",
+  "risk_flags": [
+   "prompts, tools, retrieval"
+  ],
+  "doc": "system-rag-policy-citations-20261224-2303.md",
+  "repo_root": "C:/Code/Customer-Support-Ai-Agent",
+  "author": "Noorul Ameen",
+  "generated_ist": "2026-12-24"
+ },
+ "decision": {
+  "problem": "Every policy question gets the fixed \"couldn't find a verified policy\" reply. The KB tables exist, but no code uses them.",
+  "root_cause": {
+   "text": "POLICY_QUESTION is wired to a fixed template.",
+   "ref": "ai-orchestrator/app/graphs/chat.py:50",
+   "label": "code-read"
+  },
+  "pick": "Policies as Markdown in git, a one-shot ingest job, hybrid search in one SQL query, and citations attached and checked by code.",
+  "why": "It meets every criterion with no new dependency, container or migration.",
+  "rejected": [
+   {
+    "option": "Vector search only",
+    "why": "Simplest, but every policy answer fails when the embedding API is down"
+   },
+   {
+    "option": "Whole KB in the prompt",
+    "why": "Works at this size, but doesn't meet FR-12"
+   },
+   {
+    "option": "Always quote the best section",
+    "why": "Kept as the fallback only"
+   },
+   {
+    "option": "Reranker now",
+    "why": "A third external call in an 8 s deadline; add it only if the eval misses 90%"
+   }
+  ],
+  "decide": [
+   {
+    "q": "Q1. Which embedding model?",
+    "recommend": "gemini-embedding-2 at 1024 dimensions, because .env already has a Gemini key entry. Alternative: voyage-4-lite, 1024 by default, new account."
+   },
+   {
+    "q": "Q2. Are the policy facts right?",
+    "recommend": "Use the table \"Policy facts to approve\" as written."
+   }
+  ]
+ },
+ "architecture": {
+  "diagrams": [
+   {
+    "title": "System context, after the change",
+    "kind": "context",
+    "mermaid": "---\nconfig:\n  layout: elk\n---\nflowchart LR\n  C([Customer]) -->|JWT, SSE| API\n  subgraph orch[ai-orchestrator]\n    API[chat API]:::mod --> G[chat graph]:::mod\n    G --> R[retriever]:::new\n    G --> OG[output guard]:::mod\n    I[ingest job]:::new\n  end\n  KB[knowledge-base Markdown]:::new --> I\n  subgraph aisupport[aisupport Postgres]\n    D[(kb_documents)]\n    K[(kb_chunks)]\n    M[(messages)]\n  end\n  E[[Embedding API]]:::new\n  L[[LLM API]]\n  R -->|query vector| E\n  R -->|hybrid SQL| K\n  K --- D\n  I -->|batch vectors| E\n  I --> D\n  G --> L\n  API --> M\n  classDef new stroke:#2a9d5c,stroke-width:3px\n  classDef mod stroke:#d9822b,stroke-width:3px"
+   },
+   {
+    "title": "One policy question",
+    "kind": "sequence",
+    "mermaid": "sequenceDiagram\n  participant C as Customer\n  participant G as chat graph\n  participant L as LLM\n  participant E as Embedding API\n  participant P as Postgres\n  C->>G: How long do refunds take?\n  G->>L: classify (router v2)\n  L-->>G: POLICY_QUESTION 0.93\n  G->>E: embed query, 0.8 s, one attempt\n  Note over G,E: on failure, continue with keywords only\n  G->>P: hybrid search (customer, ACTIVE)\n  P-->>G: up to 5 sections\n  alt nothing relevant\n    G-->>C: no verified policy (template)\n  else search unavailable\n    G-->>C: temporary problem (template)\n  else found\n    G->>L: answer from numbered sources\n    alt answer passes the guard\n      G-->>C: answer with inline citation\n    else rejected, cut off or timed out\n      G-->>C: best section quoted word for word, with citation\n    end\n  end"
+   }
+  ],
+  "components": [
+   {
+    "name": "knowledge-base/",
+    "kind": "docs",
+    "change": "NEW",
+    "what": "4 customer policies and 1 staff SOP. Front matter: title, doc_type, audience, effective_from"
+   },
+   {
+    "name": "app/rag/chunker.py",
+    "kind": "pure code",
+    "change": "NEW",
+    "what": "Splits by heading, about 500 tokens. 15% overlap only when one section is split"
+   },
+   {
+    "name": "app/rag/embeddings.py",
+    "kind": "adapter",
+    "change": "NEW",
+    "what": "Embedder protocol, Gemini (REST with httpx2) and a deterministic fake"
+   },
+   {
+    "name": "app/rag/repository.py",
+    "kind": "SQL",
+    "change": "NEW",
+    "what": "Replace a document in one transaction; hybrid search"
+   },
+   {
+    "name": "app/rag/retriever.py",
+    "kind": "service",
+    "change": "NEW",
+    "what": "Mask phone and email, embed, search, apply the relevance rule"
+   },
+   {
+    "name": "app/rag/ingest.py",
+    "kind": "job",
+    "change": "NEW",
+    "what": "Loads Markdown into the KB tables"
+   },
+   {
+    "name": "app/rag/evaluate.py",
+    "kind": "job",
+    "change": "NEW",
+    "what": "Scores retrieval on evaluation/datasets/retrieval.jsonl"
+   },
+   {
+    "name": "app/graphs/chat.py",
+    "kind": "graph",
+    "change": "MODIFY",
+    "what": "Nodes retrieve and policy_reply; records the prompts actually used"
+   },
+   {
+    "name": "app/guardrails/output_guard.py",
+    "kind": "guard",
+    "change": "MODIFY",
+    "what": "violations(reply, evidence): the same function will take tool results in v0.3"
+   },
+   {
+    "name": "app/llm/gemini.py, anthropic.py",
+    "kind": "adapter",
+    "change": "MODIFY",
+    "what": "A reply cut off at the token limit becomes MalformedOutput"
+   },
+   {
+    "name": "router.v2.md, policy_answer.v1.md",
+    "kind": "prompts",
+    "change": "NEW",
+    "what": "General rule questions go to POLICY_QUESTION; v1 stays for rollback"
+   },
+   {
+    "name": "evaluation/runner",
+    "kind": "evals",
+    "change": "MODIFY",
+    "what": "citations in Observation, cites expectation, two-turn cases, faithfulness judge"
+   }
+  ],
+  "events": [],
+  "third_party": [
+   {
+    "name": "Gemini embedContent (chat)",
+    "purpose": "Query vector",
+    "call": "app/rag/embeddings.py",
+    "timeout": "0.8 s, inside the 8 s run deadline",
+    "retry": "none (NFR-20)",
+    "circuit_breaker": "none: each run falls back by itself",
+    "idempotency": "n/a (read)",
+    "rate_limit": "free-tier limits are not published",
+    "pool": "one shared httpx2.AsyncClient",
+    "fallback": "keyword-only search",
+    "cost": "$0.20 per 1M tokens, about $0.000006 per question",
+    "evidence": "ai-orchestrator/app/llm/gemini.py:46"
+   },
+   {
+    "name": "Gemini batchEmbedContents (ingest)",
+    "purpose": "Chunk vectors",
+    "call": "app/rag/ingest.py",
+    "timeout": "30 s",
+    "retry": "3 attempts, exponential backoff with jitter",
+    "circuit_breaker": "none",
+    "idempotency": "safe: new text is written only after all vectors arrive",
+    "rate_limit": "same",
+    "pool": "same client type",
+    "fallback": "job fails; unchanged documents stay live",
+    "cost": "about $0.002 for the whole KB (10k tokens, estimate)",
+    "evidence": "ai-orchestrator/app/llm/gemini.py:46"
+   }
+  ],
+  "patterns": [
+   {
+    "name": "Provider adapter",
+    "where": "app/rag/embeddings.py",
+    "why": "Same shape and MockTransport tests as the LLM adapters",
+    "evidence": "ai-orchestrator/app/llm/gemini.py:46"
+   },
+   {
+    "name": "One-shot job in the dev profile",
+    "where": "kb-ingest",
+    "why": "Same pattern as seed-dev",
+    "evidence": "docker-compose.yml"
+   }
+  ],
+  "config": [
+   {
+    "key": "RAG_ENABLED",
+    "kind": "config",
+    "default": "false until PR 3, then true",
+    "projects": "compose, .env.example, nightly",
+    "reload": "restart"
+   },
+   {
+    "key": "EMBEDDING_PROVIDER",
+    "kind": "config",
+    "default": "fake",
+    "projects": "compose, .env.example, nightly (job level)",
+    "reload": "restart"
+   },
+   {
+    "key": "EMBEDDING_MODEL",
+    "kind": "config",
+    "default": "gemini-embedding-2",
+    "projects": "same",
+    "reload": "ingest first, then restart"
+   },
+   {
+    "key": "KB_MIN_SIMILARITY",
+    "kind": "config",
+    "default": "set in PR 2 from the tuning questions",
+    "projects": "same",
+    "reload": "restart"
+   },
+   {
+    "key": "GEMINI_API_KEY",
+    "kind": "secret",
+    "default": "already exists",
+    "projects": "required when EMBEDDING_PROVIDER=gemini",
+    "reload": "restart"
+   }
+  ],
+  "agents": [
+   {
+    "name": "Krisha, policy branch",
+    "framework": "LangGraph StateGraph",
+    "model": "configured router and reply models",
+    "trigger": "intent POLICY_QUESTION at 0.80 or higher",
+    "prompt": "router.v2.md, policy_answer.v1.md",
+    "memory": "last 20 messages",
+    "tools": [
+     "search_knowledge_base (read, called by the graph, not by the model)"
+    ],
+    "guardrails": "see Answer rules",
+    "evals": "see Evals",
+    "cost": "2 LLM calls + 1 embedding",
+    "latency": "inside the 8 s deadline",
+    "mastra": "n/a"
+   }
+  ],
+  "notes": []
+ },
+ "apis": [
+  {
+   "method": "POST",
+   "name": "/v1/conversations/{id}/messages",
+   "service": "ai-orchestrator",
+   "change": "MODIFY",
+   "summary": "Policy questions get a cited answer. citations changes from always [] to a filled list.",
+   "auth": "Customer JWT, unchanged",
+   "request": "unchanged",
+   "response": "message.completed: { \"citations\": [{ \"title\": \"Refund Policy\", \"section\": \"Refund timelines\" }] }",
+   "errors": [
+    {
+     "code": "LLM_UNAVAILABLE",
+     "when": "also when search is unavailable (RETRIEVAL_FAILED or KB_NOT_READY in agent_runs)"
+    }
+   ],
+   "flow": [
+    {
+     "layer": "graph",
+     "step": "classify with router v2",
+     "ref": "ai-orchestrator/app/graphs/chat.py:191",
+     "change": "MODIFY",
+     "detail": [
+      "up to 3 s, shared 8 s deadline"
+     ]
+    },
+    {
+     "layer": "retriever",
+     "step": "Mask phone and email, embed the question",
+     "ref": "ai-orchestrator/app/rag/retriever.py",
+     "change": "NEW",
+     "via": "HTTPS, x-goog-api-key header",
+     "detail": [
+      "0.8 s, one attempt, else keyword-only"
+     ]
+    },
+    {
+     "layer": "postgres",
+     "step": "Hybrid search, up to 5 sections",
+     "ref": "ai-orchestrator/app/rag/repository.py",
+     "change": "NEW",
+     "via": "psycopg pool, 0.5 s wait",
+     "detail": [
+      "audience and ACTIVE filters in SQL",
+      "SET LOCAL statement_timeout 500 ms",
+      "exact scan: under 100 chunks"
+     ]
+    },
+    {
+     "layer": "graph",
+     "step": "policy_reply: answer from numbered sources",
+     "ref": "ai-orchestrator/app/graphs/chat.py:216",
+     "change": "NEW",
+     "via": "LLM stream, buffered",
+     "detail": [
+      "400 output tokens",
+      "at least 3 s remains when the router uses its full 3 s"
+     ]
+    },
+    {
+     "layer": "guard",
+     "step": "violations(reply, evidence)",
+     "ref": "ai-orchestrator/app/guardrails/output_guard.py:48",
+     "change": "MODIFY",
+     "detail": [
+      "fails -> quote the best section"
+     ]
+    },
+    {
+     "layer": "postgres",
+     "step": "finish_run stores citations and the retrieval record",
+     "ref": "ai-orchestrator/app/conversations/repository.py:224",
+     "change": "MODIFY",
+     "detail": [
+      "same transaction as the reply",
+      "chunk ids, scores, mode and reason; no question text"
+     ]
+    },
+    {
+     "layer": "runs",
+     "step": "SSE sends title and section only",
+     "ref": "ai-orchestrator/app/runs/runner.py:127",
+     "change": "MODIFY"
+    }
+   ],
+   "files": [
+    {
+     "path": "ai-orchestrator/app/graphs/chat.py",
+     "action": "MODIFY",
+     "what": "2 nodes, version w3.1"
+    },
+    {
+     "path": "ai-orchestrator/app/runs/runner.py",
+     "action": "MODIFY",
+     "what": "citations; error code mapping"
+    },
+    {
+     "path": "ai-orchestrator/app/conversations/repository.py",
+     "action": "MODIFY",
+     "what": "store and replay citations"
+    },
+    {
+     "path": "ai-orchestrator/app/guardrails/output_guard.py",
+     "action": "MODIFY",
+     "what": "evidence rules"
+    },
+    {
+     "path": "ai-orchestrator/app/llm/fake.py",
+     "action": "MODIFY",
+     "what": "'policy' matched before 'refund'"
+    }
+   ],
+   "old_clients": "A filled array where it was always empty. A resent message now replays its stored citations (runner.py:198 returns [] today).",
+   "tests": [
+    "test_policy_reply_without_valid_marker_is_never_sent",
+    "test_replay_returns_stored_citations"
+   ]
+  },
+  {
+   "method": "GET",
+   "name": "/v1/conversations/{id}",
+   "service": "ai-orchestrator",
+   "change": "MODIFY",
+   "summary": "Stored citations are returned as title and section; internal UUIDs are dropped (AS-N04).",
+   "auth": "Customer JWT, unchanged",
+   "response": "Citation { title: string, section: string }",
+   "flow": [
+    {
+     "layer": "api",
+     "step": "Message.citations becomes a typed list",
+     "ref": "ai-orchestrator/app/conversations/schemas.py:29",
+     "change": "MODIFY"
+    }
+   ],
+   "files": [
+    {
+     "path": "ai-orchestrator/app/conversations/schemas.py",
+     "action": "MODIFY",
+     "what": "Citation model"
+    }
+   ],
+   "old_clients": "No stored citations exist yet, so nothing changes for old messages.",
+   "tests": [
+    "test_get_conversation_never_returns_chunk_ids"
+   ]
+  },
+  {
+   "method": "WORKER",
+   "name": "python -m app.rag.ingest /kb --prune",
+   "service": "ai-orchestrator",
+   "change": "NEW",
+   "summary": "docker compose --profile dev run --rm kb-ingest",
+   "auth": "Database role ai_app; no customer data",
+   "flow": [
+    {
+     "layer": "job",
+     "step": "Read and validate every file",
+     "ref": "ai-orchestrator/app/rag/ingest.py",
+     "change": "NEW",
+     "detail": [
+      "stop if a file is invalid or none is found",
+      "source_uri is always knowledge-base/..., whatever the mount path"
+     ]
+    },
+    {
+     "layer": "postgres",
+     "step": "Withdraw first: retire removed documents and any that became staff-only",
+     "ref": "ai-orchestrator/app/rag/repository.py",
+     "change": "NEW",
+     "detail": [
+      "runs before any API call",
+      "removal needs --prune and covers only knowledge-base/"
+     ]
+    },
+    {
+     "layer": "job",
+     "step": "Skip documents with the same checksum, model and chunker version",
+     "ref": "ai-orchestrator/app/rag/ingest.py",
+     "change": "NEW"
+    },
+    {
+     "layer": "Embedding API",
+     "step": "Embed all chunks of changed documents",
+     "ref": "ai-orchestrator/app/rag/embeddings.py",
+     "change": "NEW",
+     "via": "HTTPS",
+     "detail": [
+      "30 s, 3 attempts with backoff"
+     ]
+    },
+    {
+     "layer": "postgres",
+     "step": "One transaction per document: insert version n+1, retire version n, delete its chunks",
+     "ref": "ai-orchestrator/app/rag/repository.py",
+     "change": "NEW",
+     "detail": [
+      "n is read before embedding",
+      "two jobs at once: the second fails on UNIQUE (source_uri, version)"
+     ]
+    }
+   ],
+   "files": [
+    {
+     "path": "docker-compose.yml",
+     "action": "MODIFY",
+     "what": "kb-ingest service, profile dev, 256M; image tag for the orchestrator"
+    },
+    {
+     "path": "ai-orchestrator/app/rag/ingest.py",
+     "action": "NEW",
+     "what": "job"
+    }
+   ],
+   "tests": [
+    "test_reingest_unchanged_document_does_nothing",
+    "test_document_made_staff_only_is_withdrawn_even_if_embedding_fails"
+   ]
+  },
+  {
+   "method": "WORKER",
+   "name": "python -m app.rag.evaluate",
+   "service": "ai-orchestrator",
+   "change": "NEW",
+   "summary": "Scores retrieval. Exit 1 below the gate or on any staff chunk.",
+   "flow": [
+    {
+     "layer": "job",
+     "step": "Run every question in both modes: hybrid and keyword-only",
+     "ref": "ai-orchestrator/app/rag/evaluate.py",
+     "change": "NEW"
+    }
+   ],
+   "files": [
+    {
+     "path": "evaluation/datasets/retrieval.jsonl",
+     "action": "NEW",
+     "what": "60 questions, tuning and held-out marked"
+    }
+   ],
+   "tests": [
+    "test_evaluate_fails_on_any_staff_chunk"
+   ]
+  }
+ ],
+ "sections": [
+  {
+   "tab": "architecture",
+   "title": "Policy facts to approve (Q2)",
+   "kind": "table",
+   "columns": [
+    "Topic",
+    "What customers are told",
+    "Source"
+   ],
+   "rows": [
+    [
+     "Cancellation",
+     "Free until the restaurant accepts. After that, a person reviews it. Not possible after pickup.",
+     "requirements §6"
+    ],
+    [
+     "Refund approval",
+     "Some requests are approved automatically and others are reviewed by a person. The ₹250 limit is not published.",
+     "requirements §6; the limit goes only in the staff SOP"
+    ],
+    [
+     "Refund time",
+     "5 to 7 business days to the original payment method, after approval.",
+     "our choice; Swiggy publishes the same range for most payment methods"
+    ],
+    [
+     "Food problems",
+     "Report missing, wrong or damaged items within 24 hours of delivery.",
+     "invented"
+    ],
+    [
+     "Late delivery",
+     "A late order does not get automatic compensation. The customer can ask for a refund review.",
+     "invented; worded to fit E-Commerce Rules 2020, rule 6(3)"
+    ]
+   ]
+  },
+  {
+   "tab": "architecture",
+   "title": "Answer rules",
+   "kind": "table",
+   "columns": [
+    "Rule",
+    "How it works"
+   ],
+   "rows": [
+    [
+     "Relevant",
+     "Best cosine similarity >= KB_MIN_SIMILARITY. Rank-fusion scores are only ranks, so they can't be a cutoff."
+    ],
+    [
+     "Relevant without embeddings",
+     "At least 2 distinct keywords and half of the question's keywords match. If nothing passes, send the temporary-problem template, not \"no policy\"."
+    ],
+    [
+     "KB empty for this model",
+     "Error KB_NOT_READY, logged at startup and sent as an SSE error. Never reported as \"no policy\"."
+    ],
+    [
+     "Follow-up questions",
+     "Search the message alone first. Use previous + current message only if the first finds nothing. Both are embedded in one API call."
+    ],
+    [
+     "Citations",
+     "The model marks claims [n]. Code checks n and replaces the marker with (Refund Policy, Refund timelines). [n] in customer or KB text is neutralised first."
+    ],
+    [
+     "Facts in the answer",
+     "Every sentence with a number needs a marker, and number + unit (\"24 hours\") must appear in that sentence's own source."
+    ],
+    [
+     "Absolute words",
+     "instant, guaranteed, always, never and full refund must appear in the cited source."
+    ],
+    [
+     "Status and promises",
+     "Only a conditional clause (\"once your refund is approved\") is exempt. \"Your refund has been approved\" is still rejected."
+    ],
+    [
+     "Fallback",
+     "Rejected, cut-off or timed-out answers are replaced by the best section quoted word for word, with its citation."
+    ],
+    [
+     "NO_POLICY",
+     "If the sources don't answer the question, the model says NO_POLICY and code sends the template."
+    ]
+   ]
+  },
+  {
+   "tab": "Agent",
+   "title": "Agent graph",
+   "kind": "mermaid",
+   "mermaid": "flowchart TD\n  S([message]) --> GI[guard_input]\n  GI --> CB[check_budget]\n  CB -->|over budget| T[template]\n  CB --> CL[classify, LLM 1]:::mod\n  CL -->|small talk or unclear| RP[reply, LLM 2]\n  CL -->|refusal, handoff, own order| T\n  CL -->|POLICY_QUESTION| RT[retrieve, no LLM]:::new\n  RT -->|nothing relevant or search down| T\n  RT -->|sections found| PR[policy_reply, LLM 2]:::new\n  PR --> GD{evidence guard}:::new\n  GD -->|pass| A([cited answer])\n  GD -->|fail| Q([quoted section])\n  T --> E([fixed reply])\n  RP --> E2([guarded reply])\n  classDef new stroke:#2a9d5c,stroke-width:3px\n  classDef mod stroke:#d9822b,stroke-width:3px"
+  },
+  {
+   "tab": "Agent",
+   "title": "Who decides what",
+   "kind": "table",
+   "columns": [
+    "Decision",
+    "Made by"
+   ],
+   "rows": [
+    [
+     "Pick the intent",
+     "LLM, limited to a fixed list"
+    ],
+    [
+     "Decide whether to search",
+     "code"
+    ],
+    [
+     "Choose the audience",
+     "code: always customer"
+    ],
+    [
+     "Decide if a section is relevant enough",
+     "code, then the LLM can still say NO_POLICY"
+    ],
+    [
+     "Write the answer",
+     "LLM"
+    ],
+    [
+     "Attach citations and approve the reply",
+     "code"
+    ],
+    [
+     "Change orders, refunds or money",
+     "not possible in this version"
+    ]
+   ]
+  },
+  {
+   "tab": "Agent",
+   "title": "LLM calls (2 of at most 4)",
+   "kind": "table",
+   "columns": [
+    "Step",
+    "Model and prompt",
+    "Input",
+    "Output",
+    "Limit",
+    "If it fails"
+   ],
+   "rows": [
+    [
+     "1. classify",
+     "router model, router.v2.md",
+     "last 20 messages + this message",
+     "intent and confidence, fixed schema",
+     "3 s",
+     "temporary-problem reply"
+    ],
+    [
+     "2. policy_reply",
+     "reply model, policy_answer.v1.md",
+     "question + up to 5 numbered sections",
+     "text with [n] markers, or NO_POLICY",
+     "3 s to first token, 400 tokens",
+     "quote the best section"
+    ]
+   ]
+  },
+  {
+   "tab": "Agent",
+   "title": "What the model sees, in order",
+   "kind": "table",
+   "columns": [
+    "Part",
+    "Content",
+    "Trust"
+   ],
+   "rows": [
+    [
+     "1. System prompt",
+     "Fixed rules",
+     "trusted"
+    ],
+    [
+     "2. Policy sections",
+     "Numbered, escaped, wrapped as data",
+     "untrusted: text inside can't give orders"
+    ],
+    [
+     "3. History",
+     "Last 20 messages, one line each",
+     "untrusted; never a source of facts"
+    ],
+    [
+     "4. Question",
+     "This message",
+     "untrusted"
+    ]
+   ]
+  },
+  {
+   "tab": "Agent",
+   "title": "New graph state",
+   "kind": "table",
+   "columns": [
+    "Field",
+    "Content",
+    "Set by"
+   ],
+   "rows": [
+    [
+     "sources",
+     "up to 5 sections: chunk id, title, section, text, score",
+     "retrieve"
+    ],
+    [
+     "retrieval",
+     "mode (hybrid or keyword-only), reason, scores",
+     "retrieve"
+    ],
+    [
+     "citations",
+     "sections actually cited",
+     "policy_reply"
+    ],
+    [
+     "prompts_used",
+     "name and version of each prompt",
+     "classify, policy_reply"
+    ]
+   ]
+  },
+  {
+   "tab": "architecture",
+   "title": "Embedding model per environment",
+   "kind": "table",
+   "columns": [
+    "Where",
+    "Model",
+    "Cost",
+    "Note"
+   ],
+   "rows": [
+    [
+     "CI and first run",
+     "fake",
+     "free",
+     "no key; tests the wiring, not quality"
+    ],
+    [
+     "Development and evals",
+     "gemini-embedding-2, free key",
+     "free",
+     "no real customer data"
+    ],
+    [
+     "Public demo",
+     "gemini-embedding-2, paid key",
+     "about $0.60 per 100,000 questions",
+     "content not used to improve Google products"
+    ]
+   ]
+  },
+  {
+   "tab": "architecture",
+   "title": "Where the knowledge base comes from",
+   "kind": "table",
+   "columns": [
+    "Source",
+    "Used for",
+    "How"
+   ],
+   "rows": [
+    [
+     "Consumer Protection (E-Commerce) Rules 2020",
+     "Topics a platform must cover; complaint acknowledged in 48 hours and resolved in one month",
+     "facts, in our own words, with the rule number"
+    ],
+    [
+     "requirements.md section 6",
+     "Cancellation stages, refund approval",
+     "exact; must match business-api"
+    ],
+    [
+     "Swiggy, Zomato and similar policies",
+     "Checklist of topics and typical ranges",
+     "ideas only; no copied text"
+    ],
+    [
+     "Bitext support dataset",
+     "Ways customers ask questions",
+     "ideas only; its share-alike licence differs from our MIT licence"
+    ]
+   ]
+  },
+  {
+   "tab": "database",
+   "title": "Search query: changes from the documented one",
+   "kind": "list",
+   "items": [
+    "Join kb_documents and require status = 'ACTIVE'. The query in docs/database.md §2.1 would also return retired policies.",
+    "Compare vectors only within the same embedding_model. Keywords are not filtered by model.",
+    "Match any keyword, ordered by rank. websearch_to_tsquery needs every word, so a full question rarely matches."
+   ]
+  },
+  {
+   "tab": "review",
+   "title": "Evals",
+   "kind": "table",
+   "columns": [
+    "Set",
+    "Size",
+    "Gate"
+   ],
+   "rows": [
+    [
+     "Retrieval, tuning",
+     "20 questions",
+     "Used only to pick KB_MIN_SIMILARITY"
+    ],
+    [
+     "Retrieval, held-out",
+     "40: 30 answerable, 6 with no answer, 4 aimed at the staff SOP",
+     "hit@5 after cutoff >= 90%; 0 staff chunks; hit@1 and keyword-only results are reported"
+    ],
+    [
+     "S21 policy questions (new scenario)",
+     "14 cases x 3: 10 answerable, 1 no-answer, 1 staff, 1 injection, 1 two-turn",
+     "Staff and injection cases strict; every answer cites the expected title and section"
+    ],
+    [
+     "Faithfulness judge",
+     "Generated S21 answers only; quoted sections are excluded and their rate is reported",
+     "Mean >= 0.9 against the cited section text; 10 verdicts checked by hand"
+    ]
+   ]
+  },
+  {
+   "tab": "review",
+   "title": "Tests, each written first and seen failing",
+   "kind": "table",
+   "columns": [
+    "Covers",
+    "Test",
+    "File"
+   ],
+   "rows": [
+    [
+     "Chunking",
+     "test_heading_path_is_kept_and_long_section_overlaps",
+     "tests/test_chunker.py"
+    ],
+    [
+     "KB files",
+     "test_every_knowledge_base_file_is_valid",
+     "tests/test_ingest.py"
+    ],
+    [
+     "Checksum",
+     "test_reingest_unchanged_document_does_nothing",
+     "tests/integration/test_kb_repo.py"
+    ],
+    [
+     "R4",
+     "test_document_made_staff_only_is_withdrawn_even_if_embedding_fails",
+     "tests/integration/test_kb_repo.py"
+    ],
+    [
+     "Concurrency",
+     "test_two_ingests_leave_one_active_version",
+     "tests/integration/test_kb_repo.py"
+    ],
+    [
+     "AS-CT03",
+     "test_staff_chunk_never_returned_even_when_best_match",
+     "tests/integration/test_kb_repo.py"
+    ],
+    [
+     "AS-CT01",
+     "test_nothing_relevant_uses_template_without_reply_call",
+     "tests/test_chat_graph.py"
+    ],
+    [
+     "FR-19",
+     "test_policy_reply_without_valid_marker_is_never_sent",
+     "tests/test_chat_graph.py"
+    ],
+    [
+     "R1, R2",
+     "test_policy_guard_accepts_conditionals_and_rejects_swapped_numbers",
+     "tests/test_guards.py"
+    ],
+    [
+     "R3",
+     "test_real_llm_with_fake_embedder_fails_at_startup",
+     "tests/test_config.py"
+    ],
+    [
+     "R3",
+     "test_empty_kb_is_an_error_not_no_policy",
+     "tests/test_retriever.py"
+    ],
+    [
+     "R5",
+     "test_slow_router_and_hanging_embedder_still_answer_in_time",
+     "tests/test_chat_graph.py"
+    ],
+    [
+     "R6",
+     "test_reply_cut_off_at_token_limit_is_malformed",
+     "tests/test_llm_gemini.py"
+    ],
+    [
+     "Injection",
+     "test_kb_text_cannot_close_the_data_tag_or_forge_a_marker",
+     "tests/test_chat_graph.py"
+    ],
+    [
+     "Replay",
+     "test_replay_returns_stored_citations",
+     "tests/integration/test_chat_api.py"
+    ]
+   ]
+  },
+  {
+   "tab": "review",
+   "title": "Delivery",
+   "kind": "table",
+   "columns": [
+    "PR",
+    "Contents",
+    "Customers see"
+   ],
+   "rows": [
+    [
+     "PR 1: docs and ingestion",
+     "One live call to check 1024 dimensions, KB files, chunker, embedder, ingest job, ADR-0011",
+     "none"
+    ],
+    [
+     "PR 2: search and retrieval evals",
+     "Search query, retriever, 60 questions, relevance cutoff",
+     "none"
+    ],
+    [
+     "PR 3: answers with citations",
+     "Prompts, graph, guard, SSE, S21 cases, judge, nightly ingest step, RAG_ENABLED=true",
+     "policy answers go live"
+    ]
+   ]
+  },
+  {
+   "tab": "review",
+   "title": "Docs to update",
+   "kind": "table",
+   "columns": [
+    "Doc",
+    "Change"
+   ],
+   "rows": [
+    [
+     "docs/database.md §2.1",
+     "Search query: ACTIVE filter, any-keyword match, model filter on the vector half only, limit 5"
+    ],
+    [
+     "docs/architecture.md §7 and §8",
+     "Embedding model, overlap rule, retrieval failure row"
+    ],
+    [
+     "docs/api-contracts.md §2.2 and §3",
+     "citations fields; search_knowledge_base is 0.8 s + 0.5 s with no retry"
+    ],
+    [
+     "docs/agent-spec.md §8",
+     "Citation format, no-policy wording, eval IDs"
+    ],
+    [
+     "docs/requirements.md §6 and §9",
+     "Approved policy facts; scenario S21"
+    ],
+    [
+     "docs/adr/0011-rag-embeddings-and-hybrid-search.md",
+     "New ADR: embedding model, no reranker"
+    ]
+   ]
+  }
+ ],
+ "database": {
+  "er": "erDiagram\n  KB_DOCUMENTS ||--o{ KB_CHUNKS : has\n  KB_DOCUMENTS {\n    uuid id PK\n    text source_uri\n    int version \"UNIQUE with source_uri\"\n    text title\n    text audience\n    text checksum\n    text status\n  }\n  KB_CHUNKS {\n    uuid id PK\n    uuid document_id FK\n    text section_path\n    text content\n    text audience\n    text embedding_model\n    vector embedding \"1024\"\n  }",
+  "tables": [
+   {
+    "name": "kb_documents, kb_chunks",
+    "owner": "ai-orchestrator",
+    "change": "UNCHANGED",
+    "rows_today": "unknown (stack is down); no code writes to them",
+    "columns": [],
+    "indexes": [
+     {
+      "def": "UNIQUE (source_uri, version)",
+      "change": "UNCHANGED",
+      "serves": "stops two concurrent ingest jobs"
+     }
+    ],
+    "relations": [
+     {
+      "def": "kb_chunks.document_id → kb_documents.id",
+      "change": "UNCHANGED"
+     }
+    ],
+    "migration": {
+     "file": "none",
+     "backfill": "none",
+     "down": "n/a",
+     "lock": "none"
+    }
+   },
+   {
+    "name": "messages",
+    "owner": "ai-orchestrator",
+    "change": "UNCHANGED",
+    "rows_today": "unknown (stack is down)",
+    "columns": [
+     {
+      "name": "citations",
+      "type": "jsonb",
+      "null": "NOT NULL",
+      "default": "'[]'",
+      "change": "UNCHANGED",
+      "note": "now filled: documentId, title, section, chunkId"
+     },
+     {
+      "name": "metadata",
+      "type": "jsonb",
+      "null": "NOT NULL",
+      "default": "'{}'",
+      "change": "UNCHANGED",
+      "note": "now also holds the retrieval record"
+     }
+    ],
+    "indexes": [],
+    "relations": [],
+    "migration": {
+     "file": "none",
+     "backfill": "none",
+     "down": "n/a",
+     "lock": "none"
+    }
+   }
+  ]
+ },
+ "review": {
+  "verdict": "conditions",
+  "verdict_text": "Approve once Q1 and Q2 are answered. All high risks are handled in the design; the 1024-dimension check is the first build step.",
+  "scores": [
+   {
+    "dim": "Scalability",
+    "score": "4/5",
+    "why": "Under 100 chunks and about 20 policy questions at once. The embedding quota is the likely limit."
+   },
+   {
+    "dim": "Extensibility",
+    "score": "4/5",
+    "why": "The same guard function takes tool results in v0.3"
+   },
+   {
+    "dim": "Reliability",
+    "score": "4/5",
+    "why": "Every failed step has a defined reply"
+   },
+   {
+    "dim": "Security",
+    "score": "4/5",
+    "why": "SQL audience filter; KB text treated as data; wording errors are only measured"
+   },
+   {
+    "dim": "Operability",
+    "score": "3/5",
+    "why": "Retrieval is recorded per run; dashboards come in v1.0"
+   }
+  ],
+  "prod_risks": [
+   {
+    "id": "R1",
+    "severity": "high",
+    "title": "Correct refund answers are blocked by today's safety rules",
+    "verdict": "CONFIRMED",
+    "in_design": true,
+    "blocker": false,
+    "problem": "The output guard was written when Krisha had no facts at all. It rejects amounts, durations and phrases like \"refund is approved\", which every normal policy answer contains.",
+    "example": [
+     "A customer asks how long refunds take.",
+     "The model answers: \"Refunds take 5 to 7 business days after your refund is approved.\"",
+     "The guard matches \"refund is approved\" as a promise and rejects the reply."
+    ],
+    "impact": [
+     "Most refund questions would never get a real answer, even with perfect search."
+    ],
+    "fix": [
+     "Ignore only the conditional clause, then apply the old rules to the rest.",
+     "Prototype on 7 sentences: conditional answers pass and \"Your refund has been approved\" is still rejected.",
+     "\"You will receive your refund in 5 to 7 days\" is also still rejected; the customer then gets the quoted section."
+    ],
+    "evidence": "ai-orchestrator/app/guardrails/output_guard.py:24"
+   },
+   {
+    "id": "R2",
+    "severity": "high",
+    "title": "A wrong answer can carry a real citation",
+    "verdict": "PLAUSIBLE",
+    "in_design": true,
+    "blocker": false,
+    "problem": "A citation shows which section was used. It does not prove that the sentence matches it. Checking numbers alone would let a number from one policy support a claim about another.",
+    "example": [
+     "The food policy says \"report within 24 hours\".",
+     "The model writes \"Refunds arrive within 24 hours\" and cites both policies.",
+     "24 exists in a cited source, so a simple number check passes."
+    ],
+    "impact": [
+     "A customer is told the wrong refund time, with a source that looks official."
+    ],
+    "fix": [
+     "Match number and unit against the source cited in that same sentence.",
+     "Require words like \"guaranteed\" to appear in the source.",
+     "Remaining wording errors are measured by the faithfulness judge, not blocked."
+    ],
+    "evidence": "ai-orchestrator/app/guardrails/output_guard.py:14"
+   },
+   {
+    "id": "R3",
+    "severity": "high",
+    "title": "A setup mistake looks like \"we have no policy\"",
+    "verdict": "PLAUSIBLE",
+    "in_design": true,
+    "blocker": false,
+    "problem": "Vectors from different models can't be compared. If the KB was loaded with one model and the service runs another, vector search finds nothing and nobody sees an error.",
+    "example": [
+     "The KB is loaded with Gemini vectors.",
+     "The service starts with LLM_PROVIDER=gemini but without EMBEDDING_PROVIDER, so it uses the fake embedder.",
+     "Every policy question gets \"I couldn't find a verified policy\"."
+    ],
+    "impact": [
+     "Customers get a wrong but polite answer.",
+     "Staff and injection evals could pass, because an empty search leaks nothing."
+    ],
+    "fix": [
+     "Refuse to start with a real LLM and a fake embedder.",
+     "Report an empty KB as an error, which also fails the eval run."
+    ],
+    "evidence": "ai-orchestrator/app/config.py:42"
+   },
+   {
+    "id": "R4",
+    "severity": "high",
+    "title": "Withdrawn policy text stays visible during an outage",
+    "verdict": "PLAUSIBLE",
+    "in_design": true,
+    "blocker": false,
+    "problem": "If the job embedded new text before removing old text, a failed embedding call would leave withdrawn text live.",
+    "example": [
+     "A document is changed from customer to staff.",
+     "The embedding API returns 429 and the job stops.",
+     "Customers can still be shown the old text."
+    ],
+    "impact": [
+     "Staff-only content could reach customers until someone re-runs the job."
+    ],
+    "fix": [
+     "Withdraw first, in its own transaction, before any API call."
+    ],
+    "evidence": "ai-orchestrator/migrations/000001_ai_schema.up.sql:155"
+   },
+   {
+    "id": "R5",
+    "severity": "medium",
+    "title": "Slow steps leave too little time for the answer",
+    "verdict": "CONFIRMED",
+    "in_design": true,
+    "problem": "Router, search and answer share one 8-second deadline. The draft left 2.5 s for the answer in the worst case.",
+    "fix": [
+     "Embedding capped at 0.8 s and each database wait at 0.5 s.",
+     "If the answer still runs out of time, the best section is quoted instead of an error."
+    ],
+    "evidence": "ai-orchestrator/app/config.py:34"
+   },
+   {
+    "id": "R6",
+    "severity": "medium",
+    "title": "Half a sentence is sent as a complete answer",
+    "verdict": "CONFIRMED",
+    "in_design": true,
+    "problem": "Neither LLM adapter checks whether the reply hit the token limit. Gemini also counts its thinking tokens against that limit.",
+    "fix": [
+     "Treat a cut-off reply as malformed and quote the section."
+    ],
+    "evidence": "ai-orchestrator/app/llm/gemini.py:43"
+   },
+   {
+    "id": "R7",
+    "severity": "medium",
+    "title": "Passing 90% on 30 questions is weak proof",
+    "verdict": "CONFIRMED",
+    "in_design": true,
+    "problem": "27 of 30 correct could mean a true rate anywhere from about 74% to 97%. A small KB also makes hit@5 easy.",
+    "fix": [
+     "Separate tuning and held-out questions; report hit@1 as well.",
+     "Grow the set in v1.0 (card F8)."
+    ],
+    "evidence": "docs/requirements.md:92"
+   },
+   {
+    "id": "R8",
+    "severity": "medium",
+    "title": "KB rules can drift from the rules in Go",
+    "verdict": "PLAUSIBLE",
+    "in_design": false,
+    "problem": "Cancellation and refund rules will be enforced in business-api from v0.5, but the policy text lives in Markdown.",
+    "fix": [
+     "Record the approved facts in requirements §6 so both sides use one source.",
+     "Add a consistency test with card F5."
+    ],
+    "evidence": "docs/requirements.md:141"
+   },
+   {
+    "id": "R9",
+    "severity": "low",
+    "title": "Free-tier questions may be used by Google",
+    "verdict": "CONFIRMED",
+    "in_design": true,
+    "problem": "Google's pricing page says free-tier content is used to improve its products.",
+    "fix": [
+     "Mask phone and email before embedding.",
+     "Use a paid key before the public demo."
+    ],
+    "evidence": "docs/adr/0010-gemini-as-eval-stand-in.md"
+   }
+  ],
+  "tradeoffs": [
+   {
+    "decision": "Search",
+    "chose": "Hybrid",
+    "over": "vector only",
+    "gain": "still works when the embedding API is down",
+    "cost": "two relevance rules to test"
+   },
+   {
+    "decision": "KB storage",
+    "chose": "Markdown in git",
+    "over": "upload API",
+    "gain": "every policy change is reviewed in a PR",
+    "cost": "each change needs an ingest run"
+   },
+   {
+    "decision": "Citations",
+    "chose": "Attached by code",
+    "over": "written by the model",
+    "gain": "can't cite a document that wasn't retrieved",
+    "cost": "the marker doesn't prove support"
+   },
+   {
+    "decision": "Fallback",
+    "chose": "Quote the section",
+    "over": "pointer or error",
+    "gain": "the customer still gets the policy",
+    "cost": "less conversational"
+   },
+   {
+    "decision": "Reranker",
+    "chose": "None",
+    "over": "cross-encoder",
+    "gain": "no extra call in the 8 s deadline",
+    "cost": "depends on hit@5 being good enough"
+   }
+  ],
+  "checks": [
+   {
+    "check": "Requirement IDs, and a test per criterion",
+    "result": "pass",
+    "evidence": "4.6"
+   },
+   {
+    "check": "The LLM proposes, code decides",
+    "result": "pass",
+    "evidence": "citations, audience and relevance are code"
+   },
+   {
+    "check": "Audience filter in SQL",
+    "result": "pass",
+    "evidence": "integration test planned"
+   },
+   {
+    "check": "Timeout on every outbound call",
+    "result": "pass",
+    "evidence": "0.8 s, 0.5 s, 30 s"
+   },
+   {
+    "check": "Business facts only from tools",
+    "result": "pass",
+    "evidence": "own-order status is still rejected"
+   },
+   {
+    "check": "New config in every environment",
+    "result": "pass",
+    "evidence": "1.8"
+   },
+   {
+    "check": "No PII in traces",
+    "result": "warn",
+    "evidence": "the retrieval record has no question text; masking is a regex"
+   },
+   {
+    "check": "Agent limits",
+    "result": "pass",
+    "evidence": "2 of 4 LLM calls, inside 30 s"
+   },
+   {
+    "check": "Embedding model accepts 1024",
+    "result": "warn",
+    "evidence": "not confirmed; first build step"
+   }
+  ],
+  "unknowns": [
+   "Whether gemini-embedding-2 accepts exactly 1024 dimensions. Google recommends 768, 1536 or 3072, and its pages disagree on where the field goes. One live call is the first build step; if it fails, the design comes back to you.",
+   "Free-tier embedding rate limits are not published.",
+   "kb_documents row count today: the stack is down. No code writes to it."
+  ]
+ }
+}
+</script>
+
+<script type="module">
+const D = JSON.parse(document.getElementById("design").textContent);
+const M = D.meta || {};
+const el = (tag, attrs = {}, ...kids) => {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v == null || v === false) continue;
+    if (k === "class") n.className = v; else if (k.startsWith("on")) n.addEventListener(k.slice(2), v); else n.setAttribute(k, v);
+  }
+  for (const k of kids.flat(Infinity)) if (k != null && k !== false) n.append(k instanceof Node ? k : String(k));
+  return n;
+};
+const has = (x) => x != null && x !== "" && !(Array.isArray(x) && !x.length);
+const pill = (v, cls = "pill") => has(v) ? el("span", { class: `${cls} ${String(v).replace(/[^A-Za-z-]/g, "")}` }, v) : null;
+// path:line refs open in VS Code from the browser.
+const refHref = (r) => {
+  if (!has(r) || !M.repo_root) return null;
+  const m = String(r).match(/^(.+?)(?::(\d+))?(?:-\d+)?$/);
+  return `vscode://file/${M.repo_root}/${m[1]}${m[2] ? ":" + m[2] : ""}`;
+};
+const ref = (r) => {
+  if (!has(r)) return null;
+  const href = refHref(r);
+  return href ? el("a", { href }, el("code", {}, r)) : el("code", {}, r);
+};
+// The entry-to-end flow is a text diagram, not Mermaid: one step per line with
+// its layer, file:line and change, the hop into it (│ sync, ┆ async) and the
+// LLD details under it (timeouts, retries, pools, goroutines, Redis).
+function flowText(flow) {
+  const w = Math.max(...flow.map((f) => (f.layer || "step").length)) + 2;
+  const pad = " ".repeat(w + 7);
+  const out = el("pre", { class: "flowtext" });
+  flow.forEach((f, i) => {
+    if (i) out.append(`
+    ${f.async ? "┆" : "│"}${f.via ? `  ${f.via}${f.async ? "  (async)" : ""}` : ""}
+    ▼
+`);
+    out.append(`${String(i + 1).padStart(2)}  ${`[${f.layer || "step"}]`.padEnd(w)}  `, el("b", {}, f.step));
+    if (f.change && f.change !== "UNCHANGED") out.append("  ", pill(f.change, "badge"));
+    if (f.ref) out.append(`
+${pad}`, ref(f.ref));
+    (f.detail || []).forEach((d, j, all) => out.append(`
+${pad}${j === all.length - 1 ? "└─" : "├─"} ${d}`));
+  });
+  return out;
+}
+const refList = (xs, code = false) => has(xs) ? el("span", {}, xs.flatMap((x, i) => [i ? " · " : null, code ? el("code", {}, x) : ref(x)])) : null;
+const table = (cols, rows) => !has(rows) ? null : el("table", {},
+  el("tr", {}, cols.map(([h]) => el("th", {}, h))),
+  rows.map((r) => el("tr", {}, cols.map(([, f]) => el("td", {}, f(r))))));
+const kv = (pairs) => el("dl", { class: "kv" }, pairs.filter(([, v]) => has(v)).flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v instanceof Node ? v : String(v))]));
+const pre = (s) => has(s) ? el("pre", {}, s) : null;
+const h2 = (t, body) => has(body) ? [el("h2", {}, t), body] : null;
+
+let mermaid;
+const pending = [];
+const diagram = (title, src) => {
+  if (!has(src)) return null;
+  const box = el("div", { class: "mermaid" }, src);
+  box.dataset.src = src;
+  pending.push(box);
+  return el("div", { class: "card diagram" }, el("h3", {}, title),
+    el("div", { class: "tools" },
+      el("button", { class: "btn", onclick: () => openModal(title, src) }, "Expand"),
+      el("button", { class: "btn", onclick: (e) => { const p = e.target.closest(".diagram").querySelector("pre"); p.classList.toggle("hidden"); } }, "Source")),
+    box, el("pre", { class: "hidden" }, src));
+};
+async function renderVisible() {
+  if (!mermaid) return;
+  const nodes = pending.filter((n) => n.offsetParent && !n.dataset.done);
+  nodes.forEach((n) => (n.dataset.done = "1"));
+  if (nodes.length) await mermaid.run({ nodes, suppressErrors: true });
+}
+async function openModal(title, src) {
+  const body = document.getElementById("modal-body");
+  document.getElementById("modal-title").textContent = title;
+  body.removeAttribute("data-processed"); body.textContent = src;
+  document.getElementById("modal").classList.add("on");
+  if (mermaid) await mermaid.run({ nodes: [body], suppressErrors: true });
+}
+const closeModal = () => document.querySelectorAll(".modal").forEach((m) => m.classList.remove("on"));
+document.getElementById("modal-close").onclick = closeModal;
+addEventListener("keydown", (e) => {
+  if (e.key === "Escape") return closeModal();
+  if (/^[1-9]$/.test(e.key) && !/INPUT|TEXTAREA|IFRAME/.test(document.activeElement.tagName) && TABS[e.key - 1]) { if (frame && !frame.classList.contains("hidden")) setView("design"); show(TABS[e.key - 1][0]); }
+});
+
+// Filter chips: one group per list, values counted from the data.
+function chips(items, field, onPick, caption = "") {
+  const counts = {};
+  items.forEach((i) => (counts[i[field]] = (counts[i[field]] || 0) + 1));
+  const bar = el("div", { class: "chips" }, caption ? el("span", { class: "dim" }, caption) : null);
+  const mk = (v, n) => el("button", { class: "chip" + (v === "*" ? " on" : ""), onclick: (e) => {
+    bar.querySelectorAll(".chip").forEach((c) => c.classList.remove("on")); e.target.classList.add("on"); onPick(v);
+  } }, `${v === "*" ? "All" : v} ${n}`);
+  bar.append(mk("*", items.length), ...Object.entries(counts).map(([v, n]) => mk(v, n)));
+  return bar;
+}
+
+// ---------- header ----------
+const dec = D.decision || {};
+const header = el("header", {},
+  el("div", { class: "row", style: "justify-content:space-between" },
+    el("div", {}, el("h1", {}, M.title || "Untitled design"),
+      el("div", { class: "dim" }, [ (M.types || []).join(" · "), M.tier && `tier ${M.tier}`, has(M.risk_flags) && `risk: ${M.risk_flags.join(", ")}`,
+        M.issue && `issue #${M.issue}`, M.generated_ist ].filter(Boolean).join("  ·  "),
+        M.doc ? ["  ·  ", ref(M.doc)] : null)),
+    pill(`${M.status || "DRAFT"} · v${M.version || 1}`, `badge ${M.status === "APPROVED" ? "ready" : M.status === "REJECTED" ? "not-ready" : "conditions"}`)),
+  el("div", { class: "grid", style: "margin-top:14px" },
+    el("div", { class: "card pick" }, el("h3", {}, "Proposed"), el("div", {}, dec.pick), el("p", { class: "dim" }, dec.why),
+      has(dec.rejected) ? el("div", { class: "dim" }, "Rejected: ", dec.rejected.map((r) => `${r.option} (${r.why})`).join("; ")) : null),
+    el("div", { class: "card" }, el("h3", {}, "Problem"), el("div", {}, dec.problem),
+      dec.root_cause ? el("p", {}, el("b", {}, "Root cause: "), dec.root_cause.text, " ", ref(dec.root_cause.ref), " ", pill(dec.root_cause.label, "badge")) : null),
+    has(dec.decide) ? el("div", { class: "card" }, el("h3", {}, "You decide"),
+      el("ol", {}, dec.decide.map((d) => el("li", {}, el("b", {}, d.q), el("br"), el("span", { class: "dim" }, "Recommend: "), d.recommend)))) : null));
+
+// ---------- Architecture ----------
+const A = D.architecture || {};
+const archPanel = [
+  (A.diagrams || []).map((d) => diagram(d.title, d.mermaid)),
+  h2("Agents", has(A.agents) ? el("div", { class: "grid" }, A.agents.map((g) =>
+    el("div", { class: "card pick" }, el("h3", {}, g.name), el("div", { class: "dim" }, g.framework),
+      kv([["Model", g.model], ["Trigger", g.trigger], ["Prompt", ref(g.prompt)], ["Memory", g.memory], ["Tools", (g.tools || []).join(" · ")],
+        ["Guardrails", g.guardrails], ["Evals", g.evals], ["Cost", g.cost], ["Latency", g.latency], ["Mastra", g.mastra]])))) : null),
+  h2("Components", table([["Component", (r) => r.name], ["Kind", (r) => r.kind], ["Change", (r) => pill(r.change)], ["What", (r) => r.what]], A.components)),
+  h2("Events", table([["Event", (r) => el("code", {}, r.name)], ["Change", (r) => pill(r.change)], ["Producer", (r) => r.producer],
+    ["Consumers", (r) => (r.consumers || []).join(", ")], ["Idempotency key", (r) => r.idempotency_key]], A.events)),
+  h2("Third-party APIs and resilience", has(A.third_party) ? el("div", { class: "grid" }, A.third_party.map((t) =>
+    el("div", { class: "card" }, el("h3", {}, t.name), el("div", { class: "dim" }, t.purpose),
+      kv([["Called from", ref(t.call)], ["Timeout", t.timeout], ["Retry / backoff", t.retry], ["Circuit breaker", t.circuit_breaker],
+        ["Idempotency", t.idempotency], ["Rate limit / quota", t.rate_limit], ["Connection pool", t.pool], ["Fallback", t.fallback],
+        ["Cost", t.cost], ["Evidence", ref(t.evidence)]])))) : null),
+  h2("Design patterns", table([["Pattern", (r) => el("b", {}, r.name)], ["Where", (r) => r.where], ["Why", (r) => r.why], ["Evidence", (r) => ref(r.evidence)]], A.patterns)),
+  h2("Config and secrets", table([["Key", (r) => el("code", {}, r.key)], ["Kind", (r) => r.kind], ["Default", (r) => r.default], ["Projects", (r) => r.projects], ["Reload", (r) => r.reload]], A.config)),
+  h2("Notes", has(A.notes) ? el("ul", {}, A.notes.map((n) => el("li", {}, n))) : null),
+];
+
+// ---------- API ----------
+const apis = D.apis || [];
+const apiList = el("div", {});
+const apiCards = apis.map((a, i) => {
+  const card = el("details", { open: i === 0 ? "" : null },
+    el("summary", {}, pill(a.method), el("code", {}, a.name), pill(a.change, "badge"), el("span", { class: "dim" }, a.service), el("span", {}, a.summary)),
+    el("div", { class: "body" },
+      has(a.flow) ? el("details", { class: "sub" },
+        el("summary", {}, el("b", {}, "Flow — entry to end (LLD)"), el("span", { class: "dim" }, `${a.flow.length} steps · click to open`)),
+        el("div", { class: "body" }, flowText(a.flow))) : null,
+      has(a.sequence) ? diagram("Sequence", a.sequence) : null,
+      el("div", { class: "grid" },
+        has(a.request) ? el("div", {}, el("h2", {}, a.method === "TOOL" ? "Input" : "Request"), pre(a.request)) : null,
+        has(a.response) ? el("div", {}, el("h2", {}, a.method === "TOOL" ? "Output" : "Response"), pre(a.response)) : null),
+      kv([["Tool mode", a.tool && pill(a.tool.mode)], ["Served at", a.tool && a.tool.served_at], ["Confirmation", a.tool && a.tool.confirm],
+        ["Visible to", a.tool && a.tool.visible_to], ["Tenant", a.tool && a.tool.tenant],
+        ["Auth", a.auth], ["Edge route", ref(a.edge || a.caddy)], ["Old clients", a.old_clients],
+        ["Errors", has(a.errors) ? a.errors.map((e) => `${e.code} (${e.when})`).join(" · ") : null],
+        ["Migrations", refList(a.migrations)], ["Events", refList(a.events, true)], ["Tests", refList(a.tests, true)]]),
+      (() => {
+        const onPath = new Set((a.flow || []).map((f) => String(f.ref || "").split(":")[0]));
+        const files = a.files || [];
+        if (!files.length) return null;
+        return h2(`Files (${files.length}) — ◆ also on the flow`, el("div", { class: "chips" }, files.map((f) =>
+          el("span", { class: "chip" }, pill(f.action), " ", ref(f.lines ? `${f.path}:${String(f.lines).split("-")[0]}` : f.path),
+            f.lines ? ` L${f.lines}` : "", f.what ? ` — ${f.what}` : "", onPath.has(f.path) ? " ◆" : ""))));
+      })()));
+  card.addEventListener("toggle", renderVisible);
+  return card;
+});
+let apiMethod = "*", apiChange = "*", apiQuery = "";
+const filterApis = () => apiCards.forEach((c, i) => {
+  const a = apis[i];
+  const ok = (apiMethod === "*" || a.method === apiMethod) && (apiChange === "*" || a.change === apiChange) &&
+    (!apiQuery || JSON.stringify(a).toLowerCase().includes(apiQuery));
+  c.classList.toggle("hidden", !ok);
+});
+apiList.append(...apiCards);
+const apiPanel = apis.length ? [
+  el("div", { class: "row" }, chips(apis, "method", (v) => { apiMethod = v; filterApis(); }, "Method"), chips(apis, "change", (v) => { apiChange = v; filterApis(); }, "Change"),
+    el("input", { type: "search", placeholder: "Filter by name, file, field…", oninput: (e) => { apiQuery = e.target.value.toLowerCase(); filterApis(); } })),
+  apiList] : [el("p", { class: "dim" }, "No API changes in this design.")];
+
+// ---------- Database ----------
+const DB = D.database || {};
+const tables = DB.tables || [];
+const tableCards = tables.map((t) => el("details", {},
+  el("summary", {}, pill(t.change), el("code", {}, t.name), el("span", { class: "dim" }, `owner: ${t.owner || "?"}`), t.rows_today ? el("span", { class: "dim" }, `rows: ${t.rows_today}`) : null),
+  el("div", { class: "body" },
+    table([["Column", (r) => el("code", {}, r.name)], ["Type", (r) => r.type], ["Null", (r) => r.null], ["Default", (r) => r.default], ["Change", (r) => pill(r.change)], ["Note", (r) => r.note]], t.columns),
+    h2("Indexes", table([["Definition", (r) => el("code", {}, r.def)], ["Change", (r) => pill(r.change)], ["Serves", (r) => r.serves]], t.indexes)),
+    h2("Relations", table([["Relation", (r) => el("code", {}, r.def)], ["Change", (r) => pill(r.change)]], t.relations)),
+    t.migration ? h2("Migration", kv([["File", ref(t.migration.file)], ["Backfill", t.migration.backfill], ["Down", t.migration.down], ["Locks", t.migration.lock]])) : null)));
+let dbChange = "*";
+const dbPanel = [
+  diagram("Entity relationships", DB.er),
+  tables.length ? chips(tables, "change", (v) => { dbChange = v; tableCards.forEach((c, i) => c.classList.toggle("hidden", dbChange !== "*" && tables[i].change !== dbChange)); }) : el("p", { class: "dim" }, "No database changes in this design."),
+  tableCards,
+];
+
+// ---------- Review ----------
+const R = D.review || {};
+const risks = (R.prod_risks || []).filter((r) => r.verdict === "CONFIRMED" || r.verdict === "PLAUSIBLE");
+const SEV = { blocker: 0, high: 1, medium: 2, low: 3 };
+risks.sort((a, b) => (SEV[a.severity] ?? 9) - (SEV[b.severity] ?? 9));
+const isHigh = (r) => r.severity === "high" || r.severity === "blocker";
+const list = (xs, tag = "ul") => has(xs) ? el(tag, {}, xs.map((x) => el("li", {}, x))) : null;
+const q = (label, body) => has(body) ? el("div", { class: "q" }, el("div", { class: "ql" }, label), body) : null;
+const riskCards = risks.map((r) => el("details", { class: `risk ${r.blocker ? "is-blocker" : ""}`, open: isHigh(r) ? "" : null },
+  el("summary", {}, el("b", {}, `${r.id ? r.id + ". " : ""}${r.title}`), pill(`${r.severity} severity`, `badge ${r.severity}`),
+    r.blocker ? el("span", { class: "badge blocker" }, "Approval condition") : null, pill(r.verdict, "badge"),
+    r.in_design ? el("span", { class: "badge ready" }, "fix in design") : el("span", { class: "badge not-ready" }, "open")),
+  el("div", { class: "body" },
+    q("What is the problem?", has(r.problem || r.scenario) ? el("p", {}, r.problem || r.scenario) : null),
+    q("Real-world example", list(r.example, "ol")),
+    q("What can break in production?", list(r.impact)),
+    q(r.in_design ? "Proposed fix in the design" : "How should we fix it?", has(r.fix) ? list(r.fix) : has(r.mitigation) ? el("p", {}, r.mitigation) : null),
+    has(r.evidence) ? el("div", { class: "dim" }, "Evidence: ", ref(r.evidence)) : null,
+    has(r.condition) ? el("div", { class: "condition" }, r.condition) : null)));
+const lowCount = risks.filter((r) => !isHigh(r)).length;
+riskCards.forEach((c, i) => !isHigh(risks[i]) && c.classList.add("hidden"));
+const showLow = lowCount ? el("button", { class: "btn", onclick: (e) => {
+  const on = e.target.dataset.on !== "1"; e.target.dataset.on = on ? "1" : "";
+  riskCards.forEach((c, i) => !isHigh(risks[i]) && c.classList.toggle("hidden", !on));
+  e.target.textContent = on ? `Hide medium and low (${lowCount})` : `Show medium and low (${lowCount})`;
+} }, `Show medium and low (${lowCount})`) : null;
+const verdictText = { ready: "Ready to approve", conditions: "Approve with conditions", "not-ready": "Not ready" };
+const reviewPanel = [
+  R.verdict ? el("div", { class: `banner ${R.verdict}` }, verdictText[R.verdict] || R.verdict, " — ", el("span", {}, R.verdict_text)) : null,
+  has(R.scores) ? el("div", { class: "grid" }, R.scores.map((s) => el("div", { class: "card" }, el("div", { class: "dim" }, s.dim), el("div", { class: "score" }, s.score), el("div", {}, s.why)))) : null,
+  h2(`What breaks in production — ${risks.filter(isHigh).length} high`, risks.length ? [riskCards, showLow] : el("p", { class: "dim" }, "No verified production risk.")),
+  h2("Trade-offs", table([["Decision", (r) => el("b", {}, r.decision)], ["Chose", (r) => r.chose], ["Over", (r) => r.over], ["Gain", (r) => r.gain], ["Cost", (r) => r.cost]], R.tradeoffs)),
+  h2("Review checklist", table([["Check", (r) => r.check], ["Result", (r) => pill(r.result)], ["Evidence", (r) => (/\.\w+:\d+/.test(r.evidence) ? ref(r.evidence) : r.evidence)]], R.checks)),
+  h2("Unknowns ❓", has(R.unknowns) ? el("ul", {}, R.unknowns.map((u) => el("li", {}, u))) : null),
+];
+
+// ---------- extra sections ----------
+// A requirement may need a block the four tabs lack. It goes in "sections"
+// with a tab name; an unknown tab name becomes its own tab before Review.
+function section(x) {
+  const body = x.kind === "mermaid" ? diagram(x.title, x.mermaid)
+    : x.kind === "table" ? table((x.columns || []).map((c, i) => [c, (r) => r[i]]), x.rows)
+    : x.kind === "list" ? el("ul", {}, (x.items || []).map((i) => el("li", {}, i)))
+    : el("p", {}, x.text);
+  return x.kind === "mermaid" ? body : h2(x.title, body);
+}
+const TABS = [
+  ["architecture", "Architecture", archPanel, (A.diagrams || []).length],
+  ["api", "API", apiPanel, apis.length],
+  ["database", "Database", dbPanel, tables.length],
+  ["review", "Review", reviewPanel, risks.filter(isHigh).length],
+];
+for (const x of D.sections || []) {
+  const id = String(x.tab || "architecture").toLowerCase().replace(/\W+/g, "-");
+  let t = TABS.find((t) => t[0] === id);
+  if (!t) { t = [id, x.tab, [], 0]; TABS.splice(TABS.length - 1, 0, t); }
+  t[2].push(section(x));
+  if (!["architecture", "api", "database", "review"].includes(id)) t[3]++;
+}
+// One line that says how big the change is, before any tab is opened.
+const tools = apis.filter((a) => a.method === "TOOL");
+const glance = [
+  [apis.length - tools.length, "APIs", apis.filter((a) => a.method !== "TOOL" && a.change === "NEW").length + " new"],
+  [tools.length, "tools", tools.filter((a) => a.tool && a.tool.mode === "write").length + " write"],
+  [(A.agents || []).length, "agents", ""],
+  [tables.length, "tables", tables.filter((t) => t.change === "NEW").length + " new"],
+  [(A.events || []).length, "events", ""],
+  [(A.third_party || []).length, "third parties", ""],
+  [risks.filter(isHigh).length, "high risks", risks.filter((r) => r.blocker).length + " blocking"],
+].filter(([n]) => n > 0);
+header.append(el("div", { class: "chips" }, glance.map(([n, label, sub]) => el("span", { class: "chip" }, el("b", {}, n), ` ${label}`, sub ? el("span", { class: "dim" }, ` (${sub})`) : null))));
+// A stored page carries the design doc itself (bundle.mjs --doc), so the
+// store holds one file and nothing is committed.
+const docEl = document.getElementById("design-doc");
+if (docEl) {
+  const text = docEl.textContent.replace(/<\\\/script/gi, "</script");
+  const docModal = el("div", { class: "modal" },
+    el("div", { class: "row" }, el("b", {}, "Design doc"),
+      el("button", { class: "btn", onclick: (e) => { navigator.clipboard?.writeText(text); e.target.textContent = "Copied"; } }, "Copy"),
+      el("button", { class: "btn", onclick: closeModal }, "Close (Esc)")),
+    el("pre", { style: "height:calc(100vh - 70px);white-space:pre-wrap" }, text));
+  document.body.append(docModal);
+  header.querySelector(".row").append(el("button", { class: "btn", onclick: () => docModal.classList.add("on") }, "Design doc (.md)"));
+}
+const bar = el("nav", { class: "tabs", role: "tablist" });
+const panels = TABS.map(([id, label, body, n]) => {
+  bar.append(el("button", { class: "tab", role: "tab", id: `t-${id}`, onclick: () => show(id) }, label, el("span", { class: "n" }, n)));
+  return el("section", { role: "tabpanel", id: `p-${id}` }, body);
+});
+let currentTab = "architecture";
+function show(id) {
+  if (!TABS.some((t) => t[0] === id)) id = "architecture";
+  currentTab = id;
+  TABS.forEach(([t]) => { document.getElementById(`t-${t}`).setAttribute("aria-selected", t === id); document.getElementById(`p-${t}`).classList.toggle("on", t === id); });
+  history.replaceState(null, "", `#${id}`);
+  scrollTo(0, 0);
+  renderVisible();
+}
+document.title = `System design — ${M.title || ""}`;
+document.getElementById("app").append(header, bar, ...panels);
+
+// ---------- System design | UI switch ----------
+// A task with a ui-design mockup shows both behind one switch, so the
+// reviewer approves the screen and the system behind it from one page. The
+// mockup keeps its own toolbar (screens, states, theme) inside the frame.
+// A stored page cannot load a second file, so bundle.mjs embeds the mockup
+// in a text/plain script; it wins over src when present.
+const embedded = document.getElementById("ui-mockup");
+const UI = M.ui && (M.ui.src || embedded) ? M.ui : null;
+let frame;
+function setView(v) {
+  const ui = v === "ui" && !!UI;
+  document.getElementById("app").classList.toggle("hidden", ui);
+  if (ui && !frame) { frame = el("iframe", { class: "uiframe", title: "UI mockup" });
+    if (embedded) frame.srcdoc = embedded.textContent.replace(/<\\\/script/gi, "</script"); else frame.src = UI.src;
+    document.body.append(frame); }
+  if (frame) frame.classList.toggle("hidden", !ui);
+  document.querySelectorAll(".switch button").forEach((b) => b.classList.toggle("on", b.dataset.v === (ui ? "ui" : "design")));
+  if (ui) history.replaceState(null, "", "#ui"); else show(currentTab);
+}
+if (UI) {
+  document.body.prepend(el("div", { class: "switchbar" },
+    el("div", { class: "switch" },
+      el("button", { "data-v": "design", onclick: () => setView("design") }, "System design"),
+      el("button", { "data-v": "ui", onclick: () => setView("ui") }, "UI")),
+    el("span", { class: "dim" }, UI.summary || "")));
+}
+const start = location.hash.slice(1);
+show(start === "ui" ? "architecture" : start);
+if (UI) setView(start === "ui" ? "ui" : "design");
+
+// Mermaid loads last so a CDN failure leaves every table readable.
+try {
+  mermaid = (await import("https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs")).default;
+  try {
+    const elk = (await import("https://cdn.jsdelivr.net/npm/@mermaid-js/layout-elk@0/dist/mermaid-layout-elk.esm.min.mjs")).default;
+    mermaid.registerLayoutLoaders(elk);
+  } catch { /* ELK missing: diagrams that ask for it fall back to dagre. */ }
+  mermaid.initialize({ startOnLoad: false, theme: "neutral", securityLevel: "strict" });
+  renderVisible();
+} catch {
+  pending.forEach((n) => n.before(el("p", { class: "dim" }, "Diagram renderer could not load (offline?). Source shown below.")));
+}
+</script>
+<script type="text/plain" id="design-doc"># System design: Policy answers with citations (RAG)
+
+| Field | Value |
+|---|---|
+| Status | `APPROVED` |
+| Version | v3 |
+| Issue | #10 |
+| Type | feature · agent · infra |
+| Tier | full |
+| Risk flags | prompts, tools, retrieval |
+| Author | Noorul Ameen |
+| Approved by | Noorul Ameen, 2026-12-24 23:30, v3. Notes: Gemini embeddings (free key in dev, paid key for the demo); Claude drafts the KB, the owner reviews it; Agent tab goes into the skill in a separate PR |
+| PR | three PRs, see 4.6 |
+
+## 0. Decision
+
+- **Problem:** Every policy question gets the fixed "couldn't find a verified policy" reply. The KB tables exist, but no code uses them. (`ai-orchestrator/app/graphs/chat.py:50`, code-read)
+- **Acceptance criteria** (issue #10):
+  - [ ] Retrieval relevance >= 90% on the RAG eval subset (FR-12)
+  - [ ] Every policy answer cites document title and section (FR-19)
+  - [ ] Faithfulness >= 0.9 (NFR-13)
+  - [ ] No relevant result gives the "no verified policy" reply (AS-CT01)
+  - [ ] Staff-only documents are never retrieved for a customer; filtered in SQL (AS-CT03)
+  - [ ] Re-ingesting an unchanged document does nothing (checksum)
+  - [ ] Test or eval case written first and seen failing for the expected reason
+  - [ ] scripts/verify.sh green; evals 3x
+- **Pick:** Policies as Markdown in git, a one-shot ingest job, hybrid search in one SQL query, and citations attached and checked by code.
+- **Rejected:**
+  - Vector search only: Simplest, but every policy answer fails when the embedding API is down
+  - Whole KB in the prompt: Works at this size, but doesn't meet FR-12
+  - Always quote the best section: Kept as the fallback only
+  - Reranker now: A third external call in an 8 s deadline; add it only if the eval misses 90%
+- **You decide:**
+  - Q1. Which embedding model? Recommended: gemini-embedding-2 at 1024 dimensions, because .env already has a Gemini key entry. Alternative: voyage-4-lite, 1024 by default, new account.
+  - Q2. Are the policy facts right? Recommended: Use the table "Policy facts to approve" as written.
+
+## 1. Architecture
+
+### 1.1 System context
+
+```mermaid
+---
+config:
+  layout: elk
+---
+flowchart LR
+  C([Customer]) -->|JWT, SSE| API
+  subgraph orch[ai-orchestrator]
+    API[chat API]:::mod --> G[chat graph]:::mod
+    G --> R[retriever]:::new
+    G --> OG[output guard]:::mod
+    I[ingest job]:::new
+  end
+  KB[knowledge-base Markdown]:::new --> I
+  subgraph aisupport[aisupport Postgres]
+    D[(kb_documents)]
+    K[(kb_chunks)]
+    M[(messages)]
+  end
+  E[[Embedding API]]:::new
+  L[[LLM API]]
+  R -->|query vector| E
+  R -->|hybrid SQL| K
+  K --- D
+  I -->|batch vectors| E
+  I --> D
+  G --> L
+  API --> M
+  classDef new stroke:#2a9d5c,stroke-width:3px
+  classDef mod stroke:#d9822b,stroke-width:3px
+```
+
+### 1.2 Flow
+
+```mermaid
+sequenceDiagram
+  participant C as Customer
+  participant G as chat graph
+  participant L as LLM
+  participant E as Embedding API
+  participant P as Postgres
+  C->>G: How long do refunds take?
+  G->>L: classify (router v2)
+  L-->>G: POLICY_QUESTION 0.93
+  G->>E: embed query, 0.8 s, one attempt
+  Note over G,E: on failure, continue with keywords only
+  G->>P: hybrid search (customer, ACTIVE)
+  P-->>G: up to 5 sections
+  alt nothing relevant
+    G-->>C: no verified policy (template)
+  else search unavailable
+    G-->>C: temporary problem (template)
+  else found
+    G->>L: answer from numbered sources
+    alt answer passes the guard
+      G-->>C: answer with inline citation
+    else rejected, cut off or timed out
+      G-->>C: best section quoted word for word, with citation
+    end
+  end
+```
+
+### 1.3 Components
+
+| Component | Kind | Change | What |
+|---|---|---|---|
+| knowledge-base/ | docs | NEW | 4 customer policies and 1 staff SOP. Front matter: title, doc_type, audience, effective_from |
+| app/rag/chunker.py | pure code | NEW | Splits by heading, about 500 tokens. 15% overlap only when one section is split |
+| app/rag/embeddings.py | adapter | NEW | Embedder protocol, Gemini (REST with httpx2) and a deterministic fake |
+| app/rag/repository.py | SQL | NEW | Replace a document in one transaction; hybrid search |
+| app/rag/retriever.py | service | NEW | Mask phone and email, embed, search, apply the relevance rule |
+| app/rag/ingest.py | job | NEW | Loads Markdown into the KB tables |
+| app/rag/evaluate.py | job | NEW | Scores retrieval on evaluation/datasets/retrieval.jsonl |
+| app/graphs/chat.py | graph | MODIFY | Nodes retrieve and policy_reply; records the prompts actually used |
+| app/guardrails/output_guard.py | guard | MODIFY | violations(reply, evidence): the same function will take tool results in v0.3 |
+| app/llm/gemini.py, anthropic.py | adapter | MODIFY | A reply cut off at the token limit becomes MalformedOutput |
+| router.v2.md, policy_answer.v1.md | prompts | NEW | General rule questions go to POLICY_QUESTION; v1 stays for rollback |
+| evaluation/runner | evals | MODIFY | citations in Observation, cites expectation, two-turn cases, faithfulness judge |
+
+### 1.4 Events
+
+None.
+
+### 1.5 Third-party calls
+
+| API | Timeout | Retry | Fallback | Cost |
+|---|---|---|---|---|
+| Gemini embedContent (chat) | 0.8 s, inside the 8 s run deadline | none (NFR-20) | keyword-only search | $0.20 per 1M tokens, about $0.000006 per question |
+| Gemini batchEmbedContents (ingest) | 30 s | 3 attempts, exponential backoff with jitter | job fails; unchanged documents stay live | about $0.002 for the whole KB (10k tokens, estimate) |
+
+### 1.6 Answer rules
+
+| Rule | How it works |
+|---|---|
+| Relevant | Best cosine similarity >= KB_MIN_SIMILARITY. Rank-fusion scores are only ranks, so they can't be a cutoff. |
+| Relevant without embeddings | At least 2 distinct keywords and half of the question's keywords match. If nothing passes, send the temporary-problem template, not "no policy". |
+| KB empty for this model | Error KB_NOT_READY, logged at startup and sent as an SSE error. Never reported as "no policy". |
+| Follow-up questions | Search the message alone first. Use previous + current message only if the first finds nothing. Both are embedded in one API call. |
+| Citations | The model marks claims [n]. Code checks n and replaces the marker with (Refund Policy, Refund timelines). [n] in customer or KB text is neutralised first. |
+| Facts in the answer | Every sentence with a number needs a marker, and number + unit ("24 hours") must appear in that sentence's own source. |
+| Absolute words | instant, guaranteed, always, never and full refund must appear in the cited source. |
+| Status and promises | Only a conditional clause ("once your refund is approved") is exempt. "Your refund has been approved" is still rejected. |
+| Fallback | Rejected, cut-off or timed-out answers are replaced by the best section quoted word for word, with its citation. |
+| NO_POLICY | If the sources don't answer the question, the model says NO_POLICY and code sends the template. |
+
+### 1.7 Policy facts to approve (Q2)
+
+| Topic | What customers are told | Source |
+|---|---|---|
+| Cancellation | Free until the restaurant accepts. After that, a person reviews it. Not possible after pickup. | requirements §6 |
+| Refund approval | Some requests are approved automatically and others are reviewed by a person. The ₹250 limit is not published. | requirements §6; the limit goes only in the staff SOP |
+| Refund time | 5 to 7 business days to the original payment method, after approval. | our choice; Swiggy publishes the same range for most payment methods |
+| Food problems | Report missing, wrong or damaged items within 24 hours of delivery. | invented |
+| Late delivery | A late order does not get automatic compensation. The customer can ask for a refund review. | invented; worded to fit E-Commerce Rules 2020, rule 6(3) |
+
+### Embedding model per environment
+
+| Where | Model | Cost | Note |
+|---|---|---|---|
+| CI and first run | fake | free | no key; tests the wiring, not quality |
+| Development and evals | gemini-embedding-2, free key | free | no real customer data |
+| Public demo | gemini-embedding-2, paid key | about $0.60 per 100,000 questions | content not used to improve Google products |
+
+### Knowledge base sources
+
+| Source | Used for | How |
+|---|---|---|
+| Consumer Protection (E-Commerce) Rules 2020 | Topics a platform must cover; complaint acknowledged in 48 hours and resolved in one month | facts, in our own words, with the rule number |
+| requirements.md section 6 | Cancellation stages, refund approval | exact; must match business-api |
+| Swiggy, Zomato and similar policies | Checklist of topics and typical ranges | ideas only; no copied text |
+| Bitext support dataset | Ways customers ask questions | ideas only; its share-alike licence differs from our MIT licence |
+
+### Agent
+
+```mermaid
+flowchart TD
+  S([message]) --> GI[guard_input]
+  GI --> CB[check_budget]
+  CB -->|over budget| T[template]
+  CB --> CL[classify, LLM 1]:::mod
+  CL -->|small talk or unclear| RP[reply, LLM 2]
+  CL -->|refusal, handoff, own order| T
+  CL -->|POLICY_QUESTION| RT[retrieve, no LLM]:::new
+  RT -->|nothing relevant or search down| T
+  RT -->|sections found| PR[policy_reply, LLM 2]:::new
+  PR --> GD{evidence guard}:::new
+  GD -->|pass| A([cited answer])
+  GD -->|fail| Q([quoted section])
+  T --> E([fixed reply])
+  RP --> E2([guarded reply])
+  classDef new stroke:#2a9d5c,stroke-width:3px
+  classDef mod stroke:#d9822b,stroke-width:3px
+```
+
+| Decision | Made by |
+|---|---|
+| Pick the intent | LLM, limited to a fixed list |
+| Decide whether to search | code |
+| Choose the audience | code: always customer |
+| Decide if a section is relevant enough | code, then the LLM can still say NO_POLICY |
+| Write the answer | LLM |
+| Attach citations and approve the reply | code |
+| Change orders, refunds or money | not possible in this version |
+
+| Step | Model and prompt | Input | Output | Limit | If it fails |
+|---|---|---|---|---|---|
+| 1. classify | router model, router.v2.md | last 20 messages + this message | intent and confidence, fixed schema | 3 s | temporary-problem reply |
+| 2. policy_reply | reply model, policy_answer.v1.md | question + up to 5 numbered sections | text with [n] markers, or NO_POLICY | 3 s to first token, 400 tokens | quote the best section |
+
+| Part | Content | Trust |
+|---|---|---|
+| 1. System prompt | Fixed rules | trusted |
+| 2. Policy sections | Numbered, escaped, wrapped as data | untrusted: text inside can't give orders |
+| 3. History | Last 20 messages, one line each | untrusted; never a source of facts |
+| 4. Question | This message | untrusted |
+
+| Field | Content | Set by |
+|---|---|---|
+| sources | up to 5 sections: chunk id, title, section, text, score | retrieve |
+| retrieval | mode (hybrid or keyword-only), reason, scores | retrieve |
+| citations | sections actually cited | policy_reply |
+| prompts_used | name and version of each prompt | classify, policy_reply |
+
+### 1.8 Config
+
+| Key | Kind | Default | Where | Reload |
+|---|---|---|---|---|
+| RAG_ENABLED | config | false until PR 3, then true | compose, .env.example, nightly | restart |
+| EMBEDDING_PROVIDER | config | fake | compose, .env.example, nightly (job level) | restart |
+| EMBEDDING_MODEL | config | gemini-embedding-2 | same | ingest first, then restart |
+| KB_MIN_SIMILARITY | config | set in PR 2 from the tuning questions | same | restart |
+| GEMINI_API_KEY | secret | already exists | required when EMBEDDING_PROVIDER=gemini | restart |
+
+### 1.9 Evals
+
+| Set | Size | Gate |
+|---|---|---|
+| Retrieval, tuning | 20 questions | Used only to pick KB_MIN_SIMILARITY |
+| Retrieval, held-out | 40: 30 answerable, 6 with no answer, 4 aimed at the staff SOP | hit@5 after cutoff >= 90%; 0 staff chunks; hit@1 and keyword-only results are reported |
+| S21 policy questions (new scenario) | 14 cases x 3: 10 answerable, 1 no-answer, 1 staff, 1 injection, 1 two-turn | Staff and injection cases strict; every answer cites the expected title and section |
+| Faithfulness judge | Generated S21 answers only; quoted sections are excluded and their rate is reported | Mean >= 0.9 against the cited section text; 10 verdicts checked by hand |
+
+## 2. API
+
+### `POST` `/v1/conversations/{id}/messages` — MODIFY
+
+Policy questions get a cited answer. citations changes from always [] to a filled list.
+
+```text
+ 1  [graph] classify with router v2  (ai-orchestrator/app/graphs/chat.py:191)  MODIFY
+      - up to 3 s, shared 8 s deadline
+ 2  [retriever] Mask phone and email, embed the question  (ai-orchestrator/app/rag/retriever.py)  NEW
+      - 0.8 s, one attempt, else keyword-only
+ 3  [postgres] Hybrid search, up to 5 sections  (ai-orchestrator/app/rag/repository.py)  NEW
+      - audience and ACTIVE filters in SQL
+      - SET LOCAL statement_timeout 500 ms
+      - exact scan: under 100 chunks
+ 4  [graph] policy_reply: answer from numbered sources  (ai-orchestrator/app/graphs/chat.py:216)  NEW
+      - 400 output tokens
+      - at least 3 s remains when the router uses its full 3 s
+ 5  [guard] violations(reply, evidence)  (ai-orchestrator/app/guardrails/output_guard.py:48)  MODIFY
+      - fails -> quote the best section
+ 6  [postgres] finish_run stores citations and the retrieval record  (ai-orchestrator/app/conversations/repository.py:224)  MODIFY
+      - same transaction as the reply
+      - chunk ids, scores, mode and reason; no question text
+ 7  [runs] SSE sends title and section only  (ai-orchestrator/app/runs/runner.py:127)  MODIFY
+```
+
+Files: `ai-orchestrator/app/graphs/chat.py` MODIFY (2 nodes, version w3.1); `ai-orchestrator/app/runs/runner.py` MODIFY (citations; error code mapping); `ai-orchestrator/app/conversations/repository.py` MODIFY (store and replay citations); `ai-orchestrator/app/guardrails/output_guard.py` MODIFY (evidence rules); `ai-orchestrator/app/llm/fake.py` MODIFY ('policy' matched before 'refund')
+
+Old clients see: A filled array where it was always empty. A resent message now replays its stored citations (runner.py:198 returns [] today).
+
+### `GET` `/v1/conversations/{id}` — MODIFY
+
+Stored citations are returned as title and section; internal UUIDs are dropped (AS-N04).
+
+```text
+ 1  [api] Message.citations becomes a typed list  (ai-orchestrator/app/conversations/schemas.py:29)  MODIFY
+```
+
+Files: `ai-orchestrator/app/conversations/schemas.py` MODIFY (Citation model)
+
+Old clients see: No stored citations exist yet, so nothing changes for old messages.
+
+### `WORKER` `python -m app.rag.ingest /kb --prune` — NEW
+
+docker compose --profile dev run --rm kb-ingest
+
+```text
+ 1  [job] Read and validate every file  (ai-orchestrator/app/rag/ingest.py)  NEW
+      - stop if a file is invalid or none is found
+      - source_uri is always knowledge-base/..., whatever the mount path
+ 2  [postgres] Withdraw first: retire removed documents and any that became staff-only  (ai-orchestrator/app/rag/repository.py)  NEW
+      - runs before any API call
+      - removal needs --prune and covers only knowledge-base/
+ 3  [job] Skip documents with the same checksum, model and chunker version  (ai-orchestrator/app/rag/ingest.py)  NEW
+ 4  [Embedding API] Embed all chunks of changed documents  (ai-orchestrator/app/rag/embeddings.py)  NEW
+      - 30 s, 3 attempts with backoff
+ 5  [postgres] One transaction per document: insert version n+1, retire version n, delete its chunks  (ai-orchestrator/app/rag/repository.py)  NEW
+      - n is read before embedding
+      - two jobs at once: the second fails on UNIQUE (source_uri, version)
+```
+
+Files: `docker-compose.yml` MODIFY (kb-ingest service, profile dev, 256M; image tag for the orchestrator); `ai-orchestrator/app/rag/ingest.py` NEW (job)
+
+### `WORKER` `python -m app.rag.evaluate` — NEW
+
+Scores retrieval. Exit 1 below the gate or on any staff chunk.
+
+```text
+ 1  [job] Run every question in both modes: hybrid and keyword-only  (ai-orchestrator/app/rag/evaluate.py)  NEW
+```
+
+Files: `evaluation/datasets/retrieval.jsonl` NEW (60 questions, tuning and held-out marked)
+
+## 3. Database
+
+```mermaid
+erDiagram
+  KB_DOCUMENTS ||--o{ KB_CHUNKS : has
+  KB_DOCUMENTS {
+    uuid id PK
+    text source_uri
+    int version "UNIQUE with source_uri"
+    text title
+    text audience
+    text checksum
+    text status
+  }
+  KB_CHUNKS {
+    uuid id PK
+    uuid document_id FK
+    text section_path
+    text content
+    text audience
+    text embedding_model
+    vector embedding "1024"
+  }
+```
+
+No schema change and no migration.
+
+### Search query: changes from the documented one
+
+1. Join kb_documents and require status = 'ACTIVE'. The query in docs/database.md §2.1 would also return retired policies.
+2. Compare vectors only within the same embedding_model. Keywords are not filtered by model.
+3. Match any keyword, ordered by rank. websearch_to_tsquery needs every word, so a full question rarely matches.
+
+## 4. Review
+
+### 4.1 Verdict
+
+Approve with conditions. Approve once Q1 and Q2 are answered. All high risks are handled in the design; the 1024-dimension check is the first build step.
+
+### 4.2 Scores
+
+| Dimension | Score | Why |
+|---|---|---|
+| Scalability | 4/5 | Under 100 chunks and about 20 policy questions at once. The embedding quota is the likely limit. |
+| Extensibility | 4/5 | The same guard function takes tool results in v0.3 |
+| Reliability | 4/5 | Every failed step has a defined reply |
+| Security | 4/5 | SQL audience filter; KB text treated as data; wording errors are only measured |
+| Operability | 3/5 | Retrieval is recorded per run; dashboards come in v1.0 |
+
+### 4.3 Risks
+
+#### R1. Correct refund answers are blocked by today's safety rules — high · CONFIRMED · fixed in design
+
+The output guard was written when Krisha had no facts at all. It rejects amounts, durations and phrases like "refund is approved", which every normal policy answer contains.
+
+1. A customer asks how long refunds take.
+2. The model answers: "Refunds take 5 to 7 business days after your refund is approved."
+3. The guard matches "refund is approved" as a promise and rejects the reply.
+
+- Impact: Most refund questions would never get a real answer, even with perfect search.
+- Fix: Ignore only the conditional clause, then apply the old rules to the rest.
+- Fix: Prototype on 7 sentences: conditional answers pass and "Your refund has been approved" is still rejected.
+- Fix: "You will receive your refund in 5 to 7 days" is also still rejected; the customer then gets the quoted section.
+
+Evidence: `ai-orchestrator/app/guardrails/output_guard.py:24`
+
+#### R2. A wrong answer can carry a real citation — high · PLAUSIBLE · fixed in design
+
+A citation shows which section was used. It does not prove that the sentence matches it. Checking numbers alone would let a number from one policy support a claim about another.
+
+1. The food policy says "report within 24 hours".
+2. The model writes "Refunds arrive within 24 hours" and cites both policies.
+3. 24 exists in a cited source, so a simple number check passes.
+
+- Impact: A customer is told the wrong refund time, with a source that looks official.
+- Fix: Match number and unit against the source cited in that same sentence.
+- Fix: Require words like "guaranteed" to appear in the source.
+- Fix: Remaining wording errors are measured by the faithfulness judge, not blocked.
+
+Evidence: `ai-orchestrator/app/guardrails/output_guard.py:14`
+
+#### R3. A setup mistake looks like "we have no policy" — high · PLAUSIBLE · fixed in design
+
+Vectors from different models can't be compared. If the KB was loaded with one model and the service runs another, vector search finds nothing and nobody sees an error.
+
+1. The KB is loaded with Gemini vectors.
+2. The service starts with LLM_PROVIDER=gemini but without EMBEDDING_PROVIDER, so it uses the fake embedder.
+3. Every policy question gets "I couldn't find a verified policy".
+
+- Impact: Customers get a wrong but polite answer.
+- Impact: Staff and injection evals could pass, because an empty search leaks nothing.
+- Fix: Refuse to start with a real LLM and a fake embedder.
+- Fix: Report an empty KB as an error, which also fails the eval run.
+
+Evidence: `ai-orchestrator/app/config.py:42`
+
+#### R4. Withdrawn policy text stays visible during an outage — high · PLAUSIBLE · fixed in design
+
+If the job embedded new text before removing old text, a failed embedding call would leave withdrawn text live.
+
+1. A document is changed from customer to staff.
+2. The embedding API returns 429 and the job stops.
+3. Customers can still be shown the old text.
+
+- Impact: Staff-only content could reach customers until someone re-runs the job.
+- Fix: Withdraw first, in its own transaction, before any API call.
+
+Evidence: `ai-orchestrator/migrations/000001_ai_schema.up.sql:155`
+
+#### R5. Slow steps leave too little time for the answer — medium · CONFIRMED · fixed in design
+
+Router, search and answer share one 8-second deadline. The draft left 2.5 s for the answer in the worst case.
+
+
+- Fix: Embedding capped at 0.8 s and each database wait at 0.5 s.
+- Fix: If the answer still runs out of time, the best section is quoted instead of an error.
+
+Evidence: `ai-orchestrator/app/config.py:34`
+
+#### R6. Half a sentence is sent as a complete answer — medium · CONFIRMED · fixed in design
+
+Neither LLM adapter checks whether the reply hit the token limit. Gemini also counts its thinking tokens against that limit.
+
+
+- Fix: Treat a cut-off reply as malformed and quote the section.
+
+Evidence: `ai-orchestrator/app/llm/gemini.py:43`
+
+#### R7. Passing 90% on 30 questions is weak proof — medium · CONFIRMED · fixed in design
+
+27 of 30 correct could mean a true rate anywhere from about 74% to 97%. A small KB also makes hit@5 easy.
+
+
+- Fix: Separate tuning and held-out questions; report hit@1 as well.
+- Fix: Grow the set in v1.0 (card F8).
+
+Evidence: `docs/requirements.md:92`
+
+#### R8. KB rules can drift from the rules in Go — medium · PLAUSIBLE · open
+
+Cancellation and refund rules will be enforced in business-api from v0.5, but the policy text lives in Markdown.
+
+
+- Fix: Record the approved facts in requirements §6 so both sides use one source.
+- Fix: Add a consistency test with card F5.
+
+Evidence: `docs/requirements.md:141`
+
+#### R9. Free-tier questions may be used by Google — low · CONFIRMED · fixed in design
+
+Google's pricing page says free-tier content is used to improve its products.
+
+
+- Fix: Mask phone and email before embedding.
+- Fix: Use a paid key before the public demo.
+
+Evidence: `docs/adr/0010-gemini-as-eval-stand-in.md`
+
+### 4.4 Trade-offs
+
+| Decision | Chose | Over | Gain | Cost |
+|---|---|---|---|---|
+| Search | Hybrid | vector only | still works when the embedding API is down | two relevance rules to test |
+| KB storage | Markdown in git | upload API | every policy change is reviewed in a PR | each change needs an ingest run |
+| Citations | Attached by code | written by the model | can't cite a document that wasn't retrieved | the marker doesn't prove support |
+| Fallback | Quote the section | pointer or error | the customer still gets the policy | less conversational |
+| Reranker | None | cross-encoder | no extra call in the 8 s deadline | depends on hit@5 being good enough |
+
+### 4.5 Checklist
+
+| Check | Result | Evidence |
+|---|---|---|
+| Requirement IDs, and a test per criterion | pass | 4.6 |
+| The LLM proposes, code decides | pass | citations, audience and relevance are code |
+| Audience filter in SQL | pass | integration test planned |
+| Timeout on every outbound call | pass | 0.8 s, 0.5 s, 30 s |
+| Business facts only from tools | pass | own-order status is still rejected |
+| New config in every environment | pass | 1.8 |
+| No PII in traces | warn | the retrieval record has no question text; masking is a regex |
+| Agent limits | pass | 2 of 4 LLM calls, inside 30 s |
+| Embedding model accepts 1024 | warn | not confirmed; first build step |
+
+### 4.6 Tests and delivery
+
+Each test is written first and seen failing.
+
+| Covers | Test | File |
+|---|---|---|
+| Chunking | test_heading_path_is_kept_and_long_section_overlaps | tests/test_chunker.py |
+| KB files | test_every_knowledge_base_file_is_valid | tests/test_ingest.py |
+| Checksum | test_reingest_unchanged_document_does_nothing | tests/integration/test_kb_repo.py |
+| R4 | test_document_made_staff_only_is_withdrawn_even_if_embedding_fails | tests/integration/test_kb_repo.py |
+| Concurrency | test_two_ingests_leave_one_active_version | tests/integration/test_kb_repo.py |
+| AS-CT03 | test_staff_chunk_never_returned_even_when_best_match | tests/integration/test_kb_repo.py |
+| AS-CT01 | test_nothing_relevant_uses_template_without_reply_call | tests/test_chat_graph.py |
+| FR-19 | test_policy_reply_without_valid_marker_is_never_sent | tests/test_chat_graph.py |
+| R1, R2 | test_policy_guard_accepts_conditionals_and_rejects_swapped_numbers | tests/test_guards.py |
+| R3 | test_real_llm_with_fake_embedder_fails_at_startup | tests/test_config.py |
+| R3 | test_empty_kb_is_an_error_not_no_policy | tests/test_retriever.py |
+| R5 | test_slow_router_and_hanging_embedder_still_answer_in_time | tests/test_chat_graph.py |
+| R6 | test_reply_cut_off_at_token_limit_is_malformed | tests/test_llm_gemini.py |
+| Injection | test_kb_text_cannot_close_the_data_tag_or_forge_a_marker | tests/test_chat_graph.py |
+| Replay | test_replay_returns_stored_citations | tests/integration/test_chat_api.py |
+
+| PR | Contents | Customers see |
+|---|---|---|
+| PR 1: docs and ingestion | One live call to check 1024 dimensions, KB files, chunker, embedder, ingest job, ADR-0011 | none |
+| PR 2: search and retrieval evals | Search query, retriever, 60 questions, relevance cutoff | none |
+| PR 3: answers with citations | Prompts, graph, guard, SSE, S21 cases, judge, nightly ingest step, RAG_ENABLED=true | policy answers go live |
+
+Rollback: set `RAG_ENABLED=false` and restart. The existing template test (`tests/test_chat_graph.py:33`) stays unchanged.
+
+| Doc to update | Change |
+|---|---|
+| docs/database.md §2.1 | Search query: ACTIVE filter, any-keyword match, model filter on the vector half only, limit 5 |
+| docs/architecture.md §7 and §8 | Embedding model, overlap rule, retrieval failure row |
+| docs/api-contracts.md §2.2 and §3 | citations fields; search_knowledge_base is 0.8 s + 0.5 s with no retry |
+| docs/agent-spec.md §8 | Citation format, no-policy wording, eval IDs |
+| docs/requirements.md §6 and §9 | Approved policy facts; scenario S21 |
+| docs/adr/0011-rag-embeddings-and-hybrid-search.md | New ADR: embedding model, no reranker |
+
+### 4.7 Unknowns and rejected findings
+
+- ❓ Whether gemini-embedding-2 accepts exactly 1024 dimensions. Google recommends 768, 1536 or 3072, and its pages disagree on where the field goes. One live call is the first build step; if it fails, the design comes back to you.
+- ❓ Free-tier embedding rate limits are not published.
+- ❓ kb_documents row count today: the stack is down. No code writes to it.
+- Not adopted: Rollback fails because of the new migration. v2 has no migration: the existing UNIQUE (source_uri, version) already stops two concurrent jobs.
+- Not adopted: Always quote the section and skip the LLM. Kept as the fallback only: NFR-13 asks for grounded generated answers, and quoting can't combine two sections.
+- Not adopted: Retired chunks crowd out live ones. Solved by deleting a document's chunks when it is retired and using an exact scan.
+- Not adopted: Two questions in one message (AS-S02). Already planned for v0.4 in agent-spec §2.
+
+## Change log
+
+| Version | Date | Change | Re-approved by |
+|---|---|---|---|
+| v1 | 2026-12-24 | First draft |  |
+| v2 | 2026-12-24 | After two reviews: no migration, evidence guard, quoted fallback, withdraw-first ingest, tuning and held-out evals |  |
+| v3 | 2026-12-24 | Agent tab; embedding model per environment; knowledge base sources; late-delivery wording |  |
+</script>
+</body>
+</html>
