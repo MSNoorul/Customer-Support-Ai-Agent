@@ -265,10 +265,10 @@ sequenceDiagram
 
 | Stage | Choice | Notes |
 |---|---|---|
-| Sources | Markdown/PDF policies, SOPs, guides in `knowledge-base/` | Versioned; checksum-based change detection |
-| Parsing | Docling or PyMuPDF for PDF; native for Markdown | Keep heading path as metadata |
-| Chunking | Heading-aware, ~500 tokens, 15% overlap | Chunk carries `doc_type`, `section`, `audience`, `effective_from` |
-| Embeddings | 1024-dim model (hosted, e.g. Voyage; or local `bge-m3` via Ollama) | Model name stored per chunk; re-index on model change |
+| Sources | Markdown policies and SOPs in `knowledge-base/` | Versioned; checksum-based change detection |
+| Parsing | Native Markdown; PDF support only when a PDF source exists | Keep heading path as metadata |
+| Chunking | Heading-aware, ~500 tokens; 15% overlap only when one section is split | Chunk carries `doc_type`, `section`, `audience`, `effective_from` |
+| Embeddings | `gemini-embedding-2` at 1024 dimensions ([ADR-0011](adr/0011-rag-embeddings-and-hybrid-search.md)) | Model name stored per chunk; re-index on model change |
 | Search | pgvector HNSW (cosine) + Postgres full-text (`tsvector`), fused with reciprocal rank fusion | Metadata filter on `audience` (customer vs staff) |
 | Rerank | Optional cross-encoder for the top 20 | Added when the eval shows it helps |
 | Citation | Document title + section returned with every policy answer | Required by FR-19 |

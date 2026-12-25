@@ -46,3 +46,17 @@ def test_model_without_a_price_is_rejected_so_the_budget_cannot_go_blind():
 def test_gemini_provider_with_key_and_priced_gemini_models_is_valid():
     s = settings(llm_provider="gemini", gemini_api_key="k", **GEMINI_MODELS)
     assert s.llm_provider == "gemini"
+
+
+def test_gemini_embeddings_require_a_key_even_with_the_fake_llm():
+    with pytest.raises(ValidationError, match="GEMINI_API_KEY"):
+        settings(embedding_provider="gemini")
+
+
+def test_gemini_embeddings_reject_another_providers_model():
+    with pytest.raises(ValidationError, match="EMBEDDING_MODEL"):
+        settings(embedding_provider="gemini", gemini_api_key="k", embedding_model="voyage-4-lite")
+
+
+def test_embeddings_default_to_the_fake_so_the_stack_starts_without_a_key():
+    assert settings().embedding_provider == "fake"

@@ -154,6 +154,17 @@ The LLM may **propose** any action. The backend **decides**. The tier is enforce
 | Compensation (credits/vouchers) | `HUMAN` | Approval workflow | Any amount > ₹500, or any compensation without a verified complaint |
 | Analytics query | `STAFF` | Role + query catalogue | `SUPPORT_AGENT` or `OPS_ADMIN` only |
 
+### 6.1 Customer policy facts
+
+The simulated platform's published policy values. `knowledge-base/` states them and business-api must enforce the same values when the matching feature ships.
+
+| Topic | Rule |
+|---|---|
+| Refund time | 5 to 7 business days to the original payment method, after approval |
+| Missing, wrong or damaged items | Reported within 24 hours of delivery |
+| Late delivery | No automatic compensation; the customer can ask for a refund review |
+| Internal limits | The automatic refund limit is never told to customers |
+
 ## 7. Non-functional requirements
 
 Targets are initial engineering goals. Baselines come from load tests in W8 and W10.
